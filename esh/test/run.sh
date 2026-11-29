@@ -79,10 +79,12 @@ source alarm
 disp output png screen.png 128 32
 # 1 s in: clock; 06:45 local after 2 s
 END=1500; main; snap clock
+kv get alarm low l; kv get alarm high h; kv get alarm fade f
 check "LS==0 && D==0 && TZH==1 && AL==-600" "idle at start, lamp off, no settings"
-# button 1: faint, again: off
+check "l==50 && h==100 && f==30000" "lamp settings preset in kv: $l $h $f"
+# button 1: low, again: off
 Q="1700:12:short"; END=2000; main
-check "LS==1 && D==244" "faint"
+check "LS==1 && D==5000" "low (50 %)"
 Q="2200:12:short"; END=2500; main
 check "LS==0 && D==0" "off again"
 # alarm screen, set 06:47: tens of hours 0 (from off), digit 5 seven
@@ -119,15 +121,15 @@ Q="9600:13:long 9800:13:short"; END=10000; main
 check "SCR==3" "password screen again ($PW)"
 snap passwd-text
 Q="10200:13:short"; END=10400; main
-# telnet: back to UTC+1, the faint level changed, seen within 1 s
-kv set alarm tz UTC-1; kv set alarm faint 300
+# telnet: back to UTC+1, low changed, seen within 1 s
+kv set alarm tz UTC-1; kv set alarm low 30
 END=11500; main
 [ "$TZ" = UTC-1 ] && ok=1 || ok=0
-check "ok && TZH==1 && FAINT==300" "settings read again ($TZ $FAINT)"
+check "ok && TZH==1 && LOW==30" "settings read again ($TZ $LOW)"
 Q="11700:12:short"; END=12000; main
-check "LS==1 && D==858" "faint at 300"
-kv set alarm faint 200; END=13000; main
-check "LS==1 && D==382" "faint level changed while lit"
+check "LS==1 && D==3000" "low at 30 %"
+kv set alarm low 122us; END=13000; main
+check "LS==1 && D==244" "low changed while lit, in us"
 Q="13200:12:short"; END=13500; main
 # the alarm at 06:47:00 local comes 122 s after the start
 END=121900; main
@@ -146,6 +148,15 @@ END=168000; main
 check "LS==4 && D>2200 && D<2800" "fading half way"
 END=183500; main
 check "LS==0 && D==0" "faded out"
+# high 80 %, fade 10 s: button 1 long starts a sunrise
+kv set alarm high 80; kv set alarm fade 10000
+# (read again at the next second: the press comes after it)
+Q="184300:12:long"; END=189400; main
+check "LS==2 && D>1800 && D<2200" "high 80, fade 10 s: half way"
+END=194900; main
+check "LS==3 && D==8000" "high reached"
+kv set alarm high 60; END=196500; main
+check "LS==3 && D==6000" "high changed while lit"
 disp output close
 echo "$FAILS failure(s)"
 EOF

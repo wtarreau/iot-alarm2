@@ -1,37 +1,40 @@
 # iot-alarm in esh (option B), sourced by autorun. Same behavior as
-# c/main/alarm.c, and the same settings: kv namespace "alarm", keys alarm
-# (minutes), faint (level 0-1023), tz (POSIX). From telnet,
-# "kv set alarm alarm 450" is seen by the clock within 1 s.
-B1=12 B2=13 LP=14 FULL=30000 STAY=1800000 STOP=30000
-LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OF=-1 NL=-1 LD=1
+# c/main/alarm.c. Settings in kv namespace "alarm": alarm (minutes, < 0
+# off), tz (POSIX), low (button 1's level), high (the sunrise's top),
+# fade (ms, the sunrise's and the fade out's); low and high as "pwm"
+# takes them: 50 (%) or 122us. From telnet, "kv set alarm low 30" is
+# seen by the clock within 1 s.
+B1=12 B2=13 LP=14 STAY=1800000
+LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OLH= NL=-1 LD=1
 # The board gives each shell 6 kB of stack for nesting: handlers only
 # set NL (the lamp's new state), LD (settings to read) and DIRTY, and
 # main's loop acts on them at its own level, nothing deeper.
 # the settings again, in case a telnet session changed them
 load() {
  kv get alarm alarm AL || AL=-600
- kv get alarm faint FAINT || FAINT=160
- ((FAINT!=OF && LS==1)) && NL=1; OF=$FAINT
+ kv get alarm low LOW; kv get alarm high HIGH; kv get alarm fade FADE
+ # a level changed while lit at it: applied now
+ [ "$LOW/$HIGH" = "$OLH" ] || { ((LS==1 || LS==3)) && NL=$LS; OLH=$LOW/$HIGH; }
  kv get alarm tz TZ; LD=0
 }
-# the lamp to NL: 0 off, 1 faint, 2 sunrise, 3 full, 4 fading out; the
+# the lamp to NL: 0 off, 1 low, 2 sunrise, 3 high, 4 fading out; the
 # fades run in the background along a square law, as the eye wants
 lset() {
  LS=$NL LT=$MS NL=-1
  case $LS in
  0) pwm $LP 200 0 ;;
- 1) pwm $LP 200 $((FAINT*FAINT*5000/1046529))us ;;
- 2) pwm fade -q $LP $FULL 100 ;;
- 3) pwm $LP 200 100 ;;
- 4) pwm fade -q $LP $STOP 0 ;;
+ 1) pwm $LP 200 $LOW ;;
+ 2) pwm fade -q $LP $FADE $HIGH ;;
+ 3) pwm $LP 200 $HIGH ;;
+ 4) pwm fade -q $LP $FADE 0 ;;
  esac
 }
 # the end of a fade, of the full light
 lvl() {
  d:=MS-LT
- ((LS==2 && d>=FULL)) && { LS=3; LT:=LT+FULL; d:=d-FULL; }
+ ((LS==2 && d>=FADE)) && { LS=3; LT:=LT+FADE; d:=d-FADE; }
  ((LS==3 && d>=STAY)) && NL=4 && return
- ((LS==4 && d>=STOP)) && { LS=0; LT=$MS; }
+ ((LS==4 && d>=FADE)) && { LS=0; LT=$MS; }
 }
 ahm() { ((AL>=0)) && AH:=AL/60 || AH:=-((59-AL)/60); AM:=AL-AH*60; }
 # back to the clock, saving what changed
@@ -111,6 +114,10 @@ main() {
   ((DIRTY)) && draw
  done
 }
+# the lamp's settings preset when missing, so that "kv list alarm" shows them
+kv get alarm low LOW || kv set alarm low 50
+kv get alarm high HIGH || kv set alarm high 100
+kv get alarm fade FADE || kv set alarm fade 30000
 load
 NL=0; lset
 # for telnet: the password now, the address once Wi-Fi is up (NIP)
