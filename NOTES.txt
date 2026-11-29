@@ -305,6 +305,14 @@ On the board (2026-11-29, ESP8285 with stock esh + OLED, B):
   - found there and fixed: the stack limit (BUG/MAJOR 7d8a539), the
     loop spinning on "button: 12 is not followed" (d21e793), the blank
     panel (eaf3eff).
+  - many quick short presses not seen, even by esh/debug with the clock
+    stopped: espux's debouncer wants 50 ms steady down, then 50 ms up
+    (ux_deb_init: stable_ms = 50). Simulated with lib/debounce.c polled
+    every 10 ms, 3 ms of contact bounce: a 40 ms tap is never reported
+    at 50 ms, always at 20 or 30 ms; quick taps are 30-60 ms. The Lua
+    reacted on GPIO edges, with no minimum. A sets stable_ms = 20 now;
+    B needs esh/espux to (espux default 20, or esh's buttons.c setting
+    it, or a "button add -d ms").
   - still to check: buttons (each screen, long press, repeat); lamp
     (faint, sunrise and fade-out smoothness, flicker at low duty while
     the colon redraws); an alarm firing at its time; settings kept
