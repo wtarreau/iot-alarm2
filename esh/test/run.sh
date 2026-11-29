@@ -179,6 +179,12 @@ Q="373700:13:long"; END=421900; main
 check "LS==0 && AL==412" "alarm from telnet read, idle at 06:51:59"
 END=422500; main
 check "LS==2" "alarm from telnet: sunrise at 06:52:00 ($LS)"
+# button 1 during the sunrise: at the top at once, the fade stopped
+Q="425000:12:short"; END=425300; main
+check "LS==3 && D==6000 && PMS==0" "button 1 in the sunrise: high at once, fade cancelled"
+# twice more: fading out, then off at once, that fade stopped too
+Q="425500:12:short 430000:12:short"; END=430300; main
+check "LS==0 && D==0 && PMS==0" "button 1 in the fade out: off at once, fade cancelled"
 disp output close
 echo "$FAILS failure(s)"
 EOF
