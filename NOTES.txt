@@ -195,6 +195,12 @@ Design lessons:
   - SH_MAX_DEPTH counts sourced files too. It was 6 and the script hit
     it; now 8 on the 8266 (bfcd6df), and the script nests 5 at most
     (autorun > main > tick > load > lset), $(date +%z) being gone.
+    "exec file" (esh 78a9e00) runs a file at the level of the script it
+    replaces, but changes nothing here: autorun's "source alarm" level
+    ends before "main" is called, so main already runs at level 2.
+    Measured on Unix esh with depth 8: 7 levels left for functions with
+    "source lib; f" and with "exec lib2" alike. It would save a level
+    only if the sourced file itself ran the loop.
   - buttons: "button wait" (esh bc265bc): polled every 10 ms in the
     background by a timer, events queued (short at release, long,
     repeat), so script work no longer loses presses. Holding button 1
