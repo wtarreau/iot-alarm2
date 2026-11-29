@@ -317,9 +317,12 @@ On the board (2026-11-29, ESP8285 with stock esh + OLED, B):
     (ux_deb_init: stable_ms = 50). Simulated with lib/debounce.c polled
     every 10 ms, 3 ms of contact bounce: a 40 ms tap is never reported
     at 50 ms, always at 20 or 30 ms; quick taps are 30-60 ms. The Lua
-    reacted on GPIO edges, with no minimum. A sets stable_ms = 20 now;
-    B needs esh/espux to (espux default 20, or esh's buttons.c setting
-    it, or a "button add -d ms").
+    reacted on GPIO edges, with no minimum. Fixed in espux bdda0f6: a
+    press counts at the first poll finding it down, only the release
+    waits 30 ms; esh 863ca42 latches edges by interrupt (ux_pin_latch)
+    so taps between polls count too. Simulated: every tap of 15 ms or
+    more gives exactly one short press, none doubled by bounce. A uses
+    both (94207e4); B gets them by rebuilding esh. To check on the board.
   - still to check: buttons (each screen, long press, repeat); lamp
     driven by the clock (flicker at low duty while the colon redraws);
     an alarm firing at its time; settings kept across a restart; "kv
