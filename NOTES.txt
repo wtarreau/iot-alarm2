@@ -167,7 +167,8 @@ there.
                stubbed (pwm fades computed), the real kv (esh 681660e,
                kept in out/kv through $ESPUX_KV),
                $MS replaced by a fake clock, real "disp" to PNG.
-               24 checks pass, plus one running the real autorun:
+               24 checks pass, plus one running the real autorun;
+               esh/test/stack.sh checks the stack of each path:
                sh esh/test/build-esh.sh esh/test/esh8266;
                ESH=$PWD/esh/test/esh8266 sh esh/test/run.sh
                (build-esh.sh takes its source list from esh's Makefile)
@@ -201,6 +202,24 @@ Design lessons:
     depth 8: 7 levels left for functions after "source lib; f", 8 after
     ". lib; exec f". ("exec file", 78a9e00, alone gained nothing here:
     the sourced file only defines functions.)
+  - THE STACK, not SH_MAX_DEPTH, is the real limit on the 8266, found
+    on the board ("expansion too deep" / "nesting too deep" at the first
+    press). Each shell task has CONFIG_ESH_STACK = 10240 bytes, 4 kB of
+    it kept for the system: 6 kB for nesting. Measured on Unix esh built
+    32-bit with the same check: a plain command 0.7 kB, each function
+    call +1.4 kB, an if/case/while/{ } +0.6 kB, $(..) +1 kB, $(( ))
+    +0.35 kB: about 4 call levels, so depth 8 is never reached. No big
+    frame: ~10 C frames of 100-200 bytes per call (recursive descent).
+    The script was reshaped: handlers only set NL (the lamp's new state),
+    LD (settings to read) and DIRTY, and main's loop calls lset, load
+    and draw itself; the button handlers are inlined in btn, save in
+    leave, no $(printf) in draw. Worst path 7.9 kB -> 5.6 kB.
+    esh/test/stack.sh measures each path against 6144 bytes (it fails on
+    the old script, as the board did). x86-32 is a little pessimistic:
+    the old idle clock measured 6225 yet ran on the board.
+    For esh: a call costs 1.4 kB; either smaller frames, or
+    CONFIG_ESH_STACK 12288 on the 8266 (+2 kB per shell), or say in the
+    GUIDE that the stack, not SH_MAX_DEPTH, limits nesting there.
   - buttons: "button wait" (esh bc265bc): polled every 10 ms in the
     background by a timer, events queued (short at release, long,
     repeat), so script work no longer loses presses. Holding button 1
