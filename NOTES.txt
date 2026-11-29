@@ -299,7 +299,18 @@ Design issues and solutions (esh 681660e):
   pwm_start every 20 ms (espux's duty-only path, no restart): verify it
   does not glitch the period, at low duty especially.
 
-Possible next steps: (1) flash the stock esh (OLED, buttons 12,13) on
-the ESP8285 with esh/alarm and esh/autorun, check I2C/PWM/OLED/buttons,
-the loop's timing and "free" with and without a telnet session; (2) A
-on the same board if B runs short; (3) compressed OTA in espux.
+On the board (2026-11-29, ESP8285 with stock esh + OLED, B):
+  - verified: the OLED shows the current time (I2C, SSD1306, disp seg7,
+    SNTP, date -v, the loop), once the bogus "oled contrast 0" was gone.
+  - found there and fixed: the stack limit (BUG/MAJOR 7d8a539), the
+    loop spinning on "button: 12 is not followed" (d21e793), the blank
+    panel (eaf3eff).
+  - still to check: buttons (each screen, long press, repeat); lamp
+    (faint, sunrise and fade-out smoothness, flicker at low duty while
+    the colon redraws); an alarm firing at its time; settings kept
+    across a restart; "kv set alarm ..." from telnet; "free" with and
+    without a telnet session; holding button 1 at power-up skipping
+    autorun.
+
+Possible next steps: (1) the checks above; (2) A on the same board if B
+runs short; (3) compressed OTA in espux.
