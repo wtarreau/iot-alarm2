@@ -2,20 +2,21 @@
 # c/main/alarm.c. Settings in kv namespace "alarm": alarm (minutes, < 0
 # off), tz (POSIX), low (button 1's level), high (the sunrise's top),
 # fade (ms, the sunrise's and the fade out's); low and high as "pwm"
-# takes them: 50 (%) or 122us. All listed in README. From telnet,
-# "kv set alarm low 30" is seen by the clock within 1 s.
+# takes them: 50 (%) or 122us. All listed in README. On the clock
+# screen, tz is read again every second (the time depends on it), the
+# others when the second turns to 0, before the alarm is checked.
 B1=12 B2=13 LP=14 STAY=1800000
-LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OLH= NL=-1 LD=1
+LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OLH= NL=-1 LD=1 LZ=0
 # The board gives each shell 6 kB of stack for nesting: handlers only
-# set NL (the lamp's new state), LD (settings to read) and DIRTY, and
-# main's loop acts on them at its own level, nothing deeper.
-# the settings again, in case a telnet session changed them
+# set NL (the lamp's new state), LD and LZ (settings, tz to read) and
+# DIRTY, and main's loop acts on them at its own level, nothing deeper.
+# the settings again at each minute, in case a telnet session changed them
 load() {
  kv get alarm alarm AL || AL=-600
  kv get alarm low LOW; kv get alarm high HIGH; kv get alarm fade FADE
  # a level changed while lit at it: applied now
  [ "$LOW/$HIGH" = "$OLH" ] || { ((LS==1 || LS==3)) && NL=$LS; OLH=$LOW/$HIGH; }
- kv get alarm tz TZ; LD=0
+ kv get alarm tz TZ; LD=0 LZ=0
 }
 # the lamp to NL: 0 off, 1 low, 2 sunrise, 3 high, 4 fading out; the
 # fades run in the background along a square law, as the eye wants
@@ -92,7 +93,7 @@ tick() {
  date -v; TZH:=TZOFF/3600
  if ((SEC!=OS)); then
   OS=$SEC
-  ((SCR==0)) && { m:=HOUR*60+MIN; ((m==OM && DIRTY==0)) && DIRTY=2 || DIRTY=1; OM=$m; LD=1; }
+  ((SCR==0)) && { m:=HOUR*60+MIN; ((m==OM && DIRTY==0)) && DIRTY=2 || DIRTY=1; OM=$m; ((SEC==0)) && LD=1 || LZ=1; }
  fi
  ahm
  if ((YEAR>=2024 && HOUR==AH && MIN==AM && SEC<2)); then ((F==0 && LS==0)) && NL=2; F=1; else F=0; fi
@@ -107,8 +108,9 @@ main() {
  DIRTY=1
  while true; do
   button wait $B1,$B2 100 && btn $((PIN==B1?1:2)) $EVENT
-  ((NIP && LD)) && ip >/dev/null 2>&1 && echo "alarm: telnet $IP" && NIP=0
+  ((NIP && (LD || LZ))) && ip >/dev/null 2>&1 && echo "alarm: telnet $IP" && NIP=0
   tick
+  ((LZ)) && LZ=0 && kv get alarm tz TZ
   ((LD)) && load
   ((NL>=0)) && lset
   ((DIRTY)) && draw

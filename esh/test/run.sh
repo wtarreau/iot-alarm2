@@ -122,16 +122,18 @@ Q="9600:13:long 9800:13:short"; END=10000; main
 check "SCR==3" "password screen again ($PW)"
 snap passwd-text
 Q="10200:13:short"; END=10400; main
-# telnet: back to UTC+1, low changed, seen within 1 s
+# telnet: tz is read again at the next second, the other settings at
+# the next minute (second 0 local: NOW = 2000 + 60000 k)
 kv set alarm tz UTC-1; kv set alarm low 30
 END=11500; main
 [ "$TZ" = UTC-1 ] && ok=1 || ok=0
-check "ok && TZH==1 && LOW==30" "settings read again ($TZ $LOW)"
+check "ok && TZH==1 && LOW==50" "tz read at the second ($TZ), low not yet ($LOW)"
 Q="11700:12:short"; END=12000; main
-check "LS==1 && D==3000" "low at 30 %"
-kv set alarm low 122us; END=13000; main
-check "LS==1 && D==244" "low changed while lit, in us"
-Q="13200:12:short"; END=13500; main
+check "LS==1 && D==5000" "low still 50 %"
+END=62500; main
+check "LOW==30 && LS==1 && D==3000" "low read at 06:46:00, applied while lit"
+kv set alarm low 122us; Q="62700:12:short"; END=63000; main
+check "LS==0 && D==0" "off"
 # the alarm at 06:47:00 local comes 122 s after the start
 END=121900; main
 check "LS==0" "idle at 06:46:59"
@@ -139,6 +141,8 @@ snap clock-0646
 check "OM==6*60+46" "clock redrawn per minute, colon per second"
 n=$PN; END=122500; main
 check "LS==2 && PN==n+1" "sunrise started at 06:47:00 ($LS), one pwm command"
+[ "$LOW" = 122us ] && ok=1 || ok=0
+check "ok" "low read again at 06:47:00 ($LOW)"
 END=137100; main
 check "LS==2 && D>2200 && D<2800" "half way"
 END=152500; main
@@ -149,15 +153,22 @@ END=168000; main
 check "LS==4 && D>2200 && D<2800" "fading half way"
 END=183500; main
 check "LS==0 && D==0" "faded out"
-# high 80 %, fade 10 s: button 1 long starts a sunrise
+# high 80 %, fade 10 s, read at 06:49:00: then button 1 long, a sunrise
 kv set alarm high 80; kv set alarm fade 10000
-# (read again at the next second: the press comes after it)
-Q="184300:12:long"; END=189400; main
+Q="242300:12:long"; END=247400; main
 check "LS==2 && D>1800 && D<2200" "high 80, fade 10 s: half way"
-END=194900; main
+END=252900; main
 check "LS==3 && D==8000" "high reached"
-kv set alarm high 60; END=196500; main
-check "LS==3 && D==6000" "high changed while lit"
+kv set alarm high 60; END=253500; main
+check "LS==3 && D==8000" "high changed: not before the next minute"
+END=302500; main
+check "LS==3 && D==6000" "high changed while lit, at 06:50:00"
+# an alarm set from telnet for 06:52: read at 06:51:00, fires at 06:52:00
+Q="302700:12:short 302900:12:short"; END=303200; main
+kv set alarm alarm $((6*60+52)); END=421900; main
+check "LS==0 && AL==412" "alarm from telnet read, idle at 06:51:59"
+END=422500; main
+check "LS==2" "alarm from telnet: sunrise at 06:52:00 ($LS)"
 disp output close
 echo "$FAILS failure(s)"
 EOF
