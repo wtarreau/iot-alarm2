@@ -163,9 +163,13 @@ kv set alarm high 60; END=253500; main
 check "LS==3 && D==8000" "high changed: not before the next minute"
 END=302500; main
 check "LS==3 && D==6000" "high changed while lit, at 06:50:00"
-# an alarm set from telnet for 06:52: read at 06:51:00, fires at 06:52:00
+# an alarm set from telnet for 06:52: the alarm menu shows it at once
 Q="302700:12:short 302900:12:short"; END=303200; main
-kv set alarm alarm $((6*60+52)); END=421900; main
+kv set alarm alarm $((6*60+52)); Q="303300:13:short"; END=303500; main
+check "SCR==1 && AL==412" "alarm menu: telnet's 06:52 shown at once ($AL)"
+snap alarm-from-telnet
+# leaving without a change; read at 06:51:00, fires at 06:52:00
+Q="303700:13:long"; END=421900; main
 check "LS==0 && AL==412" "alarm from telnet read, idle at 06:51:59"
 END=422500; main
 check "LS==2" "alarm from telnet: sunrise at 06:52:00 ($LS)"
