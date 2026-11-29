@@ -1,0 +1,24 @@
+# Testing the buttons: ". debug", then
+#   held     how long each press lasts, and whether that counts as short
+#            (under 1 s) or long; safe while the clock runs. ^C ends.
+#   events   the events the clock receives: short, long, repeat. Stop
+#            the clock first (^C on the console; "exec main" restarts
+#            it), or the two would take each other's presses. ^C ends.
+B1=12 B2=13
+held() {
+ echo "press the buttons (^C ends)"
+ t1=0 t2=0
+ while true; do
+  set -- $(button); s=" $* "
+  case $s in *" $B1 held"*) ((t1)) || t1=$MS ;; *) ((t1)) && { d:=MS-t1; ((d<1000)) && e=short || e=long; echo "button 1 (pin $B1): $d ms, $e"; t1=0; } ;; esac
+  case $s in *" $B2 held"*) ((t2)) || t2=$MS ;; *) ((t2)) && { d:=MS-t2; ((d<1000)) && e=short || e=long; echo "button 2 (pin $B2): $d ms, $e"; t2=0; } ;; esac
+  sleep 0.02
+ done
+}
+events() {
+ button add $B1,$B2
+ echo "press the buttons (^C ends)"
+ while true; do
+  button wait $B1,$B2 && echo "$MS ms: pin $PIN, $EVENT"
+ done
+}

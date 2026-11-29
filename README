@@ -34,6 +34,13 @@ Where each option takes them:
      (empty by default): only then does holding button 1 at power-up
      skip autorun.
 
+Testing the buttons on the board: upload esh/debug, then in a shell
+  . debug
+  held      how long each press lasts, short (< 1 s) or long; works
+            while the clock runs. ^C ends.
+  events    what the clock receives (short, long, repeat); stop the
+            clock first (^C on the console, "exec main" restarts it).
+
 Tests (no hardware needed):
   make -C c/test                          # A: logic + screens as PNG
   sh esh/test/build-esh.sh esh/test/esh8266 # B: esh for Unix, 8266 limits
