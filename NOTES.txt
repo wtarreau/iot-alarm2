@@ -172,10 +172,15 @@ there.
                sh esh/test/build-esh.sh esh/test/esh8266;
                ESH=$PWD/esh/test/esh8266 sh esh/test/run.sh
                (build-esh.sh takes its source list from esh's Makefile)
-  Settings: kv namespace "alarm", keys alarm (minutes), faint (0-1023),
-  tz (POSIX), the same as option A's. The loop reads them again every
-  second on the clock screen, so a telnet session just does
-  "kv set alarm alarm 450" (or tz, faint): no files, no mailbox.
+  Settings: kv namespace "alarm", keys alarm (minutes, < 0 off), tz
+  (POSIX), and board testing added low (button 1's
+  level, 50), high (the sunrise's top, 100) and fade (ms, the sunrise's
+  and the fade out's, 30000), preset at boot when missing; low and high
+  are duties as "pwm" takes them (50 = 50 %, or 122us). alarm and tz
+  are option A's keys; A still has "faint" (level 0-1023, 160 = 2.4 %)
+  and fixed 30 s fades. The loop reads them again every second on the
+  clock screen, so a telnet session just does "kv set alarm low 30":
+  no files, no mailbox. A changed low or high applies at once if lit.
 
 Written against esh up to 681660e, using all the features asked for:
   - "kv" (be6683c, portable since 681660e): the settings.
