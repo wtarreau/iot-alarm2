@@ -1,0 +1,45 @@
+menu "iot-alarm"
+
+config ALARM_WIFI_SSID
+	string "Wi-Fi network joined at first start"
+	default ""
+	help
+	  Used until "wifi connect" in the shell saves another network.
+
+config ALARM_WIFI_PASSWORD
+	string "Wi-Fi password"
+	default ""
+
+config ALARM_NTP_SERVER
+	string "Time server"
+	default "pool.ntp.org"
+
+config ALARM_TZ
+	string "Time zone until set by the menu or \"tz\" (POSIX TZ)"
+	default "CET-1CEST,M3.5.0,M10.5.0/3"
+
+config ALARM_PWM
+	int "Lamp PWM pin"
+	default 14
+
+config ALARM_BTN1
+	int "Button 1 pin (to ground)"
+	default 12
+
+config ALARM_BTN2
+	int "Button 2 pin (to ground)"
+	default 13
+
+config ALARM_SDA
+	int "OLED SDA pin"
+	default 4
+
+config ALARM_SCL
+	int "OLED SCL pin"
+	default 5
+
+config ALARM_OLED_H
+	int "OLED height (32 or 64)"
+	default 32
+
+endmenu

@@ -1,2 +1,5 @@
+c/build*/
+c/sdkconfig
+c/sdkconfig.old
 c/test/test_alarm
 c/test/out/
