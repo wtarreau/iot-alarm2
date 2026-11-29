@@ -3,19 +3,22 @@
 # (minutes), faint (level 0-1023), tz (POSIX). From telnet,
 # "kv set alarm alarm 450" is seen by the clock within 1 s.
 B1=12 B2=13 LP=14 FULL=30000 STAY=1800000 STOP=30000
-LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OF=-1
+LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OF=-1 NL=-1 LD=1
+# The board gives each shell 6 kB of stack for nesting: handlers only
+# set NL (the lamp's new state), LD (settings to read) and DIRTY, and
+# main's loop acts on them at its own level, nothing deeper.
 # the settings again, in case a telnet session changed them
 load() {
  kv get alarm alarm AL || AL=-600
  kv get alarm faint FAINT || FAINT=160
- ((FAINT!=OF && LS==1)) && lset 1; OF=$FAINT
- kv get alarm tz TZ
+ ((FAINT!=OF && LS==1)) && NL=1; OF=$FAINT
+ kv get alarm tz TZ; LD=0
 }
-# the lamp: 0 off, 1 faint, 2 sunrise, 3 full, 4 fading out; the fades
-# run in the background along a square law, as the eye wants
+# the lamp to NL: 0 off, 1 faint, 2 sunrise, 3 full, 4 fading out; the
+# fades run in the background along a square law, as the eye wants
 lset() {
- LS=$1 LT=$MS
- case $1 in
+ LS=$NL LT=$MS NL=-1
+ case $LS in
  0) pwm $LP 200 0 ;;
  1) pwm $LP 200 $((FAINT*FAINT*5000/1046529))us ;;
  2) pwm fade -q $LP $FULL 100 ;;
@@ -27,39 +30,30 @@ lset() {
 lvl() {
  d:=MS-LT
  ((LS==2 && d>=FULL)) && { LS=3; LT:=LT+FULL; d:=d-FULL; }
- ((LS==3 && d>=STAY)) && lset 4 && return
+ ((LS==3 && d>=STAY)) && NL=4 && return
  ((LS==4 && d>=STOP)) && { LS=0; LT=$MS; }
 }
 ahm() { ((AL>=0)) && AH:=AL/60 || AH:=-((59-AL)/60); AM:=AL-AH*60; }
-save() { ((CHG&1)) && kv set alarm alarm $AL; ((CHG&2)) && kv set alarm tz "$TZ"; CHG=0; }
-leave() { save; SCR=0; }
-b1clock() {
- case $1 in
- short) ((LS==0)) && n=1 || { ((LS==1)) && n=0 || { ((LS<4)) && n:=LS+1 || n=0; }; } ;;
- long) ((LS<2)) && n=2 || { ((LS<4)) && n:=LS+1 || n=0; } ;;
- *) return ;;
- esac
- lset $n
-}
-b1alarm() {
- ahm
- case $DIG in
- 1) if ((AH==-10)); then AH=0; elif ((AH<0)); then AH:=-AH; else AH+=10; fi
-    if ((AH==30)); then AH=-10; elif ((AH>23)); then AH:=-(AH%10); fi ;;
- 2) if ((AH<0)); then AH:=AH-1; ((AH<-10)) && AH+=10; else AH+=1; ((AH==24)) && AH=0; fi ;;
- 4) AM+=10 ;;
- 5) AM+=1 ;;
- esac
- ((AM>59)) && AM-=60
- AL:=AH*60+AM; CHG:=CHG|1
-}
+# back to the clock, saving what changed
+leave() { ((CHG&1)) && kv set alarm alarm $AL; ((CHG&2)) && kv set alarm tz "$TZ"; CHG=0 SCR=0; }
+# buttons: what each does on each screen (one function, no deeper calls
+# than ahm: every call level costs ~1.4 kB of stack)
 btn() {
  LE=$MS DIRTY=1
  case $SCR:$1:$2 in
- 0:1:*) b1clock $2 ;;
+ 0:1:short) ((LS==0)) && NL=1 || { ((LS==1)) && NL=0 || { ((LS<4)) && NL:=LS+1 || NL=0; }; } ;;
+ 0:1:long) ((LS<2)) && NL=2 || { ((LS<4)) && NL:=LS+1 || NL=0; } ;;
  0:2:short) SCR=1 DIG=1 ;;
  0:2:long) SCR=2 ;;
- 1:1:*) b1alarm $2 ;;
+ 1:1:*) ahm
+    if ((DIG==1)); then
+     if ((AH==-10)); then AH=0; elif ((AH<0)); then AH:=-AH; else AH+=10; fi
+     if ((AH==30)); then AH=-10; elif ((AH>23)); then AH:=-(AH%10); fi
+    elif ((DIG==2)); then
+     if ((AH<0)); then AH:=AH-1; ((AH<-10)) && AH+=10; else AH+=1; ((AH==24)) && AH=0; fi
+    fi
+    ((DIG==4)) && AM+=10; ((DIG==5)) && AM+=1; ((AM>59)) && AM-=60
+    AL:=AH*60+AM; CHG:=CHG|1 ;;
  1:2:short) ((DIG<=1)) && DIG=5 || { ((DIG==4)) && DIG=2 || DIG:=DIG-1; } ;;
  1:2:long|2:2:long|3:2:short) leave ;;
  2:1:*) TZH+=1; ((TZH>14)) && TZH=-12
@@ -78,9 +72,11 @@ draw() {
     ((SEC%2)) && t="$H $M" || t="$H:$M"
     ((YEAR>=2024)) || t="-- --"
     disp seg7 0 0 "$c  $t" ;;
- 1) ahm; ((AH<0)) && t="-$(((10-AH)%10))" || t=$(printf %02d $AH)
-    disp seg7 -u $((DIG-1)) 0 0 "$t:$(printf %02d $AM)" ;;
- 2) disp seg7 0 0 "$(printf %02d $TZH)" ;;
+ # numbers padded by hand: a $(printf) costs a call level of stack
+ 1) ahm; ((AH<0)) && t="-$(((10-AH)%10))" || { t=$AH; ((AH<10)) && t=0$t; }
+    m=$AM; ((AM<10)) && m=0$m
+    disp seg7 -u $((DIG-1)) 0 0 "$t:$m" ;;
+ 2) t=$TZH; ((TZH>=0 && TZH<10)) && t=0$t; disp seg7 0 0 "$t" ;;
  # the password in 7 segments if they can show it, else in text
  3) case $PW in
     *[!0-9abcdefhijnpqrtuy-]*|??????????*) disp text 0 0 "${PW:0:16}"; disp text 0 16 "${PW:16}" ;;
@@ -93,14 +89,13 @@ tick() {
  date -v; TZH:=TZOFF/3600
  if ((SEC!=OS)); then
   OS=$SEC
-  ((SCR==0)) && { m:=HOUR*60+MIN; ((m==OM && DIRTY==0)) && DIRTY=2 || DIRTY=1; OM=$m; load; }
+  ((SCR==0)) && { m:=HOUR*60+MIN; ((m==OM && DIRTY==0)) && DIRTY=2 || DIRTY=1; OM=$m; LD=1; }
  fi
  ahm
- if ((YEAR>=2024 && HOUR==AH && MIN==AM && SEC<2)); then ((F==0 && LS==0)) && lset 2; F=1; else F=0; fi
+ if ((YEAR>=2024 && HOUR==AH && MIN==AM && SEC<2)); then ((F==0 && LS==0)) && NL=2; F=1; else F=0; fi
  i:=MS-LE
  ((SCR==3 && i>=30000 || SCR!=0 && i>=60000)) && leave && DIRTY=1
- lvl
- ((DIRTY)) && draw
+ ((NL<0)) && lvl
 }
 # the board checked once, rather than errors at every turn
 main() {
@@ -112,7 +107,10 @@ main() {
  while true; do
   button wait $B1,$B2 100 && btn $((PIN==B1?1:2)) $EVENT
   tick
+  ((LD)) && load
+  ((NL>=0)) && lset
+  ((DIRTY)) && draw
  done
 }
 load
-pwm $LP 200 0
+NL=0; lset
