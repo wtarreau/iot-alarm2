@@ -1,0 +1,147 @@
+DESIGN.txt - design notes for iot-alarm2
+
+== Project organization ==
+- esh and espux are usually located in ../
+
+- Commits: small, bisectable, each one builds/tests. HAProxy-style
+  subjects: "MINOR|MEDIUM|MAJOR|BUG/MINOR|BUG/MEDIUM|BUG/MAJOR|BUILD|
+  TEST|DOC: area: what". Body explains why. Do not add attribution
+  trailers. Commit only when requested or when following the established
+  pattern. Never push.
+
+- Verify behavior against ../../iot-alarm/code/appli.lua and
+  ../../iot-core/svc/oled.lua before changing it. In particular,
+  disp_init() calls setContrast(0): fine with u8g2 on that panel, invisible
+  with espux's driver. Leave the driver default.
+
+- Distinguish board verification from Unix harness results.
+
+== Directory structure ==
+c/   option A: C on espux + esh embedded. Reference/fallback. Host
+     tests (make -C c/test: 41 checks, PNGs). Builds with SDK 3.4:
+       cd c && . ~/espressif/esp8266/env.sh &&
+       idf.py -B build -D SDKCONFIG=$PWD/build/sdkconfig build
+     (SDKCONFIG must be absolute). NOT run on hardware. Its settings:
+     kv "alarm": alarm, tz, faint (0-1023 level). Did not get B's
+     low/high/fade/stay. Uses ux_deb + ux_pin_latch like esh.
+esh/  option B, the one in use:
+     alarm      the clock (sourced), ~5 kB, esh limit 8 kB on 8266
+     autorun    ". alarm" then "exec main" (exec = tail call, saves a
+                nesting level; keep it)
+     debug      ". debug": held (press durations, reads `button` state,
+                safe while clock runs), events (button wait; stop clock)
+     test/build-esh.sh  Unix esh, 32-bit (-m32 -Os), 8266 limits, source
+                list from esh's Makefile, -Wl,--wrap=sh_new +
+                stackwrap.c: $ESH_STACK_MAX sets esh's stack check
+     test/run.sh  behavior harness: 37+ checks (39 at writing)
+     test/stack.sh  stack per path vs 6144 bytes (must pass)
+   Run all:  sh esh/test/build-esh.sh esh/test/esh8266
+             ESH=$PWD/esh/test/esh8266 sh esh/test/run.sh
+             ESH=$PWD/esh/test/esh8266 sh esh/test/stack.sh
+   After ANY esh/alarm change: run both, look at "FAIL" lines.
+
+== Design constraints ==
+- The binding limit is the STACK, not SH_MAX_DEPTH (8). Each shell task
+  has CONFIG_ESH_STACK=10240, esh keeps 4096 => 6144 for nesting. On
+  32-bit Unix esh with the same check: plain cmd 0.7 kB, function call
+  +1.4 kB, if/case/while/{ } +0.6 kB, $(..) +1 kB (same as a call),
+  $(( )) +0.35 kB. => ~4 call levels total. Errors on overflow:
+  "expansion too deep" / "nesting too deep" (both = stack_low()).
+  x86-32 slightly overestimates the board (old idle clock: 6225 on
+  Unix yet ran on the board).
+- Hence the loop design: handlers never call lset/load/draw. They set
+  flags; main's loop acts at its own level:
+    NL   lamp state to apply (-1 none) -> lset
+    LD   full settings reload (at second 0, and boot) -> load
+    LZ   tz-only reload (every other second) -> kv get alarm tz TZ
+    DIRTY 1 full redraw, 2 colon cell only
+  btn is one flat function (button logic inlined), leave includes the
+  save, draw pads numbers by hand (no $(printf)). Worst path ~5.6 kB.
+  Keep new code flat; add a stack.sh case for any new path.
+- $(..), function calls, source all cost a level. "exec main" from
+  autorun saves one. Typing "main" at the prompt costs one more level
+  than autorun: restart with "exec main".
+- esh language traps: no eval. (( )) is integer only (compare strings
+  with [ ]). "x:=expr", "x+=n", "x++" are arithmetic COMMANDS, not
+  assignments: "A=1 B:=2" fails; write "A=1; B:=2". $(..) runs in the
+  same shell (variables set inside leak out). `button` prints one line
+  per pin: join with set -- $(button) before matching "12 held".
+  On Unix, unknown board commands fall through to system binaries:
+  `passwd` runs /usr/bin/passwd and HANGS waiting for input; `ip`
+  exists too. Stub or sed them in tests.
+- SH_SCRIPT_MAX 8192 on 8266 (was 4096).
+
+== Behavior of esh/alarm (must match c/main/alarm.c unless noted) ==
+Screens SCR: 0 clock, 1 alarm set, 2 tz, 3 telnet password.
+Buttons (esh `button wait 12,13 100`, events short|long|repeat):
+  clock:  b1 short: off->low, low->off, 2->3->4->off (next stage);
+          b1 long: off/low -> sunrise, else next stage; repeat ignored
+          (Lua stepped on repeat; deliberate change).
+          b2 short -> alarm menu (reads kv alarm first); b2 long -> tz.
+  alarm:  b1 changes digit DIG (1 tens of h, 2 ones of h, 4 tens of m,
+          5 ones of m); b2 short next digit 1->5->4->2->1; b2 long saves
+          and leaves. Tens-of-hours cycling encodes "off": see below.
+  tz:     b1 +1 h (wraps 14 -> -12), writes TZ=UTC-n (plain offset,
+          drops DST rules); b2 short -> password screen; b2 long leaves.
+  passwd: shown in seg7 if [0-9abcdefhijnpqrtuy-] and <=9 chars, else
+          disp text on 2 lines of 16; b2 short leaves.
+  Menus time out to clock: 60 s, password 30 s; leave saves changes.
+Lamp LS: 0 off, 1 low, 2 sunrise (pwm fade -q to high in fade ms),
+  3 high for stay ms, 4 fade -q to 0 in fade ms, then 0. Fixed `pwm`
+  stops a running fade (esh), so b1 cuts fades short. lset keeps LT
+  when relit at the same state (level change must not extend stay).
+Alarm fires if YEAR>=2024 && HOUR:MIN == alarm && SEC<2 && LS==0.
+Colon blinks per second, only cell x=65 redrawn (DIRTY=2).
+Boot prints "alarm: telnet password X, waiting for Wi-Fi", then
+"alarm: telnet <ip>" once `ip` succeeds.
+main checks once: button add 12,13 (idempotent; works even if esh's
+ESH_BUTTONS setting is empty), `oled` present else one message, return.
+
+== kv namespace "alarm" (../README lists them) ==
+All preset at boot when missing: every key in use must show in
+"kv list alarm". Reads: tz every second on clock screen; others at
+second 0 (design choice), alarm also when the alarm menu opens. None
+while in a menu (menu edits must not be clobbered).
+  alarm  -600     minutes after midnight, LOCAL time (h*60+m), as in
+                  the Lua (appli.lua l.23). <0 = off keeping the ones
+                  digit of the hour: -h*60+m (h 1-9), hour 0 as -10;
+                  -600 = 0:00 off. The -9 <-> 09 toggling avoids
+                  "-19:30". An "HH:MM" format was rejected;
+                  "off" was not implemented.
+  tz     $TZ|UTC0 POSIX TZ. Menu writes UTC-n.
+  low    50       duty as pwm takes it: % or "122us" (200 Hz)
+  high   100      same units
+  fade   30000    ms, both sunrise and fade out
+  stay   1800000  ms at the top
+esh's own: namespace esh key telnet_pw, Wi-Fi (wifi connect). The
+password reads either way: "passwd" (prints it alone since esh 8edc84b)
+or "kv get esh telnet_pw [var]" (confirmed on the board). kv with a
+var needs no $(..) (saves a stack level) and has no Unix hang, so
+esh/alarm uses kv (the key is stable). esh's "passwd" command was renamed; don't use it.
+Each shell has its own $TZ: telnet shells start with esh's build TZ
+(empty = UTC), so `date` there is UTC unless "kv get alarm tz TZ".
+
+== Board (ESP8285, 1 MB) ==
+Wiring (= ../iot-alarm conf/board.lua): SDA 4, SCL 5 (SSD1306 128x32
+0x3c), button1 12, button2 13 (to GND, pull-up), lamp PWM 14 at 200 Hz
+high=lit, LED 2 unused. Stock esh firmware: espux board > SSD1306 on
+(default now on 8266, esh 7a81952), esh "Push buttons" = "12,13" for
+the hold-button-1-at-boot autorun skip.
+Verified on board: OLED clock, PWM levels/fades, no visible flicker
+during redraws, buttons (after espux bdda0f6 debounce: press at first
+poll, release after 30 ms; esh 863ca42 latches taps by interrupt),
+alarm firing from kv. Not explicitly reported: settings across power
+cycle, free heap with telnet, autorun skip.
+Known board facts: SDK i2c_master_cmd_begin runs in a critical section
+(espux sends 32-byte chunks); OLED contrast 0 = invisible panel.
+OTA: dual slot can't fit 1 MB (image ~545-575 kB); B updates the app
+as a file over telnet, which is why B was chosen.
+
+== Helpful hints ==
+- Reproduce reported behavior in the Unix harness first (stubs: button
+  queue "ms:pin:event", pwm duty math in 1/100 %, date with fixed
+  T0 05:44:58 UTC Tuesday 2026, TZ UTC±n parsed; minute boundaries
+  at NOW = 2000 + 60000k; real kv via $ESPUX_KV; real disp -> PNGs in
+  esh/test/out/, inspect the PNGs).
+- Unix tests can't show: timing on the board, I2C/PWM interaction,
+  real stack frame sizes (lx106), Wi-Fi.
