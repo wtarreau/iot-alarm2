@@ -111,3 +111,5 @@ main() {
 }
 load
 pwm $LP 200 0
+# a bedroom: the OLED as dim as it goes (appli.lua's setContrast(0))
+oled contrast 0
