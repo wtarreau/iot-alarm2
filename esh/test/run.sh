@@ -14,6 +14,7 @@ cat > out/stubs <<'EOF'
 NOW=0 T0=$((5*3600+44*60+58))
 # button wait: 100 ms pass; the next event of Q ("ms:pin:event ...") if due
 button() {
+ [ "$1" = add ] && return 0
  NOW+=100
  [ -z "$Q" ] && return 1
  set -- $Q; e=$1
