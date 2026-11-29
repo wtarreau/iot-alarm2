@@ -247,19 +247,21 @@ static void clock_loop(void)
 	for (i = 0; i < 2; i++) {
 		ux_pin_mode(pins[i], UX_IN);
 		ux_pin_mode(pins[i], UX_UP);
+		/* taps between two polls caught by interrupt, as esh does */
+		ux_pin_latch(pins[i], UX_FALL);
 		ux_deb_init(&b[i], 0);
-		/* espux's 50 ms lost quick taps (30-50 ms down): contacts
-		 * bounce for a few ms, 20 ms of steadiness is plenty
-		 */
-		b[i].stable_ms = 20;
 	}
 	for (;;) {
 		now = ux_ms();
 		r = 0;
 		xSemaphoreTake(lock, portMAX_DELAY);
-		for (i = 0; i < 2; i++)
-			while ((ev = ux_deb_poll(&b[i], ux_pin_read(pins[i]), now)) != UX_DEB_NONE)
+		for (i = 0; i < 2; i++) {
+			/* a latched edge reads as pressed, once */
+			int lv = ux_pin_latched(pins[i]) ? 0 : ux_pin_read(pins[i]);
+
+			while ((ev = ux_deb_poll(&b[i], lv, now)) != UX_DEB_NONE)
 				r |= alarm_button(&al, i + 1, ev, now);
+		}
 		if ((long)(now - next) >= 0) {
 			next = now + 100;
 			/* the clock is set once SNTP answered (after 2024) */
