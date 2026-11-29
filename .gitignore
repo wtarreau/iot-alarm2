@@ -5,3 +5,4 @@ c/test/test_alarm
 c/test/out/
 esh/test/out/
 esh/test/esh8266
+esh/test/out-stack/
