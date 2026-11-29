@@ -1,0 +1,3 @@
+# esh runs this on the console at boot: the alarm clock, until ^C
+source alarm
+main
