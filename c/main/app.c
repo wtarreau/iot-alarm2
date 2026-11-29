@@ -248,6 +248,10 @@ static void clock_loop(void)
 		ux_pin_mode(pins[i], UX_IN);
 		ux_pin_mode(pins[i], UX_UP);
 		ux_deb_init(&b[i], 0);
+		/* espux's 50 ms lost quick taps (30-50 ms down): contacts
+		 * bounce for a few ms, 20 ms of steadiness is plenty
+		 */
+		b[i].stable_ms = 20;
 	}
 	for (;;) {
 		now = ux_ms();
