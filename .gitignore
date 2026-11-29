@@ -3,3 +3,5 @@ c/sdkconfig
 c/sdkconfig.old
 c/test/test_alarm
 c/test/out/
+esh/test/out/
+esh/test/esh8266

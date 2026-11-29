@@ -1,0 +1,150 @@
+#!/bin/sh
+# Runs esh/alarm on esh's Unix port with the ESP8266's limits, the board
+# commands stubbed (button wait from a queue of timed events, pwm and
+# its fades computed, date and passwd faked; kv is the real one, in
+# out/kv) and $MS replaced by a fake clock. "disp" is the real one,
+# drawing PNG files in out/.
+#   ESH=/path/to/esh sh esh/test/run.sh
+set -e
+cd "$(dirname "$0")"
+ESH=${ESH:-esh}
+rm -rf out; mkdir out
+sed 's/\bMS\b/NOW/g' ../alarm > out/alarm
+cat > out/stubs <<'EOF'
+NOW=0 T0=$((5*3600+44*60+58))
+# button wait: 100 ms pass; the next event of Q ("ms:pin:event ...") if due
+button() {
+ NOW+=100
+ [ -z "$Q" ] && return 1
+ set -- $Q; e=$1
+ t=${e%%:*}; ((t>NOW)) && return 1
+ r=${e#*:}; PIN=${r%%:*}; EVENT=${r#*:}
+ shift; Q="$*"
+ return 0
+}
+# passwd: as on the board, kept in kv
+passwd() { kv get esh telnet_pw; }
+# a Tuesday in 2026 from 05:44:58 UTC (local time is UTC + TZ hours)
+date() {
+ o=0
+ case "$TZ" in UTC-*) o=${TZ#UTC-} ;; UTC+*) o=-${TZ#UTC+} ;; "") o=0 ;; *) o=1 ;; esac
+ s:=T0+NOW/1000+o*3600
+ YEAR=2026 WDAY=2; TZOFF:=o*3600; HOUR:=s/3600%24; MIN:=s/60%60; SEC:=s%60
+}
+# pwm on pin 14 at 200 Hz, duties in 1/100 %: from P0 at PT to P1 in
+# PMS ms, PQ along a square law; D: the duty at NOW. pwm has its own
+# copy: the real one is a builtin, which nests no deeper
+P0=-1 P1=-1 PT=0 PMS=0 PQ=0 PN=0
+duty() {
+ e:=NOW-PT
+ if ((PMS==0 || e>=PMS)); then D=$P1
+ elif ((PQ==0)); then D:=P0+(P1-P0)*e/PMS
+ else
+  a=0; while ((a*a<P0)); do a+=1; done
+  b=0; while ((b*b<P1)); do b+=1; done
+  a:=a+(b-a)*e/PMS; D:=a*a
+ fi
+}
+pwm() {
+ PN+=1
+ if [ "$1" = fade ]; then
+  shift; q=0; [ "$1" = -q ] && { q=1; shift; }
+  e:=NOW-PT
+  if ((PMS==0 || e>=PMS)); then D=$P1
+  elif ((PQ==0)); then D:=P0+(P1-P0)*e/PMS
+  else
+   a=0; while ((a*a<P0)); do a+=1; done
+   b=0; while ((b*b<P1)); do b+=1; done
+   a:=a+(b-a)*e/PMS; D:=a*a
+  fi
+  P0=$D PT=$NOW PMS=$2 PQ=$q; P1:=$3*100
+ else
+  case $3 in *us) P1:=${3%us}*2 ;; *) P1:=$3*100 ;; esac
+  P0=$P1 PMS=0 PQ=0
+ fi
+}
+snap() { disp save "$1.png"; }
+# "while true" ends at END
+true() { ((NOW<END)); }
+check() { duty; if (( $1 )); then echo "ok   $2 [duty $D]"; else echo "FAIL $2 ($1) [duty $D]"; FAILS+=1; fi; }
+FAILS=0
+EOF
+cat > out/test <<'EOF'
+source stubs
+kv set esh telnet_pw ab3dfh7y
+TZ=UTC-1
+source alarm
+disp output png screen.png 128 32
+# 1 s in: clock; 06:45 local after 2 s
+END=1500; main; snap clock
+check "LS==0 && D==0 && TZH==1 && AL==-600" "idle at start, lamp driven off, no settings"
+# button 1: faint, again: off
+Q="1700:12:short"; END=2000; main
+check "LS==1 && D==244" "faint"
+Q="2200:12:short"; END=2500; main
+check "LS==0 && D==0" "off again"
+# alarm screen, set 06:47: tens of hours 0 (from off), digit 5 seven
+# times... go to digit 5 (short b2), +7 minutes, digit 4 +4 = 06:47 needs
+# digit 2 +6: b2 x3 from digit 5 -> 4 -> 2
+Q="2700:13:short 2800:12:short"; END=3000; main
+check "SCR==1 && AL==0" "alarm screen, 00:00 ($AL)"
+Q="3100:13:short 3200:12:short 3300:12:short 3400:12:short 3500:12:short 3600:12:short 3700:12:short 3800:12:short"
+END=4000; main
+check "AL==7" "00:07 ($AL)"
+Q="4100:13:short 4200:12:short 4300:12:short 4400:12:short 4500:12:short 4600:13:short"; END=4800; main
+check "AL==47 && DIG==2" "00:47, digit 2 ($AL $DIG)"
+snap alarm-digit2
+for i in 1 2 3 4 5 6; do Q="$Q $((4800+i*100)):12:short"; done; END=5600; main
+check "AL==6*60+47" "06:47 ($AL)"
+Q="6700:13:long"; END=7000; main
+check "SCR==0 && CHG==0" "saved, back to the clock"
+kv get alarm alarm saved
+check "saved==407" "alarm in kv ($saved)"
+# time zone: long b2, +1 -> UTC+2, short -> password, short -> clock
+Q="8100:13:long 8400:12:short"; END=8600; main
+check "SCR==2 && TZH==2" "tz +2 ($TZH)"
+snap tz
+Q="8800:13:short"; END=9000; main
+[ "$PW" = ab3dfh7y ] && ok=1 || ok=0
+check "SCR==3 && ok" "password screen ($PW)"
+snap passwd
+Q="9200:13:short"; END=9400; main
+kv get alarm tz tz
+check "SCR==0" "back to the clock, tz in kv: $tz"
+# a password 7 segments cannot show: in text
+kv set esh telnet_pw Secret-Pass-0123456789
+Q="9600:13:long 9800:13:short"; END=10000; main
+check "SCR==3" "password screen again ($PW)"
+snap passwd-text
+Q="10200:13:short"; END=10400; main
+# telnet: back to UTC+1, the faint level changed, seen within 1 s
+kv set alarm tz UTC-1; kv set alarm faint 300
+END=11500; main
+[ "$TZ" = UTC-1 ] && ok=1 || ok=0
+check "ok && TZH==1 && FAINT==300" "settings read again ($TZ $FAINT)"
+Q="11700:12:short"; END=12000; main
+check "LS==1 && D==858" "faint at 300"
+kv set alarm faint 200; END=13000; main
+check "LS==1 && D==382" "faint level changed while lit"
+Q="13200:12:short"; END=13500; main
+# the alarm at 06:47:00 local comes 122 s after the start
+END=121900; main
+check "LS==0" "idle at 06:46:59"
+snap clock-0646
+check "OM==6*60+46" "clock redrawn per minute, colon per second"
+n=$PN; END=122500; main
+check "LS==2 && PN==n+1" "sunrise started at 06:47:00 ($LS), one pwm command"
+END=137100; main
+check "LS==2 && D>2200 && D<2800" "half way"
+END=152500; main
+check "LS==3 && D==10000 && PN==n+1" "full, no more pwm commands"
+Q="152700:12:short"; END=153000; main
+check "LS==4" "button 1: next state, fading ($LS)"
+END=168000; main
+check "LS==4 && D>2200 && D<2800" "fading half way"
+END=183500; main
+check "LS==0 && D==0" "faded out"
+disp output close
+echo "$FAILS failure(s)"
+EOF
+cd out && ESPUX_KV=$PWD/kv "$ESH" test
