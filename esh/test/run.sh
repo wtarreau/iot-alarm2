@@ -80,8 +80,9 @@ disp output png screen.png 128 32
 # 1 s in: clock; 06:45 local after 2 s
 END=1500; main; snap clock
 kv get alarm low l; kv get alarm high h; kv get alarm fade f
+kv get alarm alarm a; kv get alarm tz z; [ "$z" = UTC-1 ] && ok=1 || ok=0
 check "LS==0 && D==0 && TZH==1 && AL==-600" "idle at start, lamp off, no settings"
-check "l==50 && h==100 && f==30000" "lamp settings preset in kv: $l $h $f"
+check "a==-600 && ok && l==50 && h==100 && f==30000" "all settings preset in kv: $a $z $l $h $f"
 # button 1: low, again: off
 Q="1700:12:short"; END=2000; main
 check "LS==1 && D==5000" "low (50 %)"

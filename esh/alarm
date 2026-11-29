@@ -2,8 +2,8 @@
 # c/main/alarm.c. Settings in kv namespace "alarm": alarm (minutes, < 0
 # off), tz (POSIX), low (button 1's level), high (the sunrise's top),
 # fade (ms, the sunrise's and the fade out's); low and high as "pwm"
-# takes them: 50 (%) or 122us. From telnet, "kv set alarm low 30" is
-# seen by the clock within 1 s.
+# takes them: 50 (%) or 122us. All listed in README. From telnet,
+# "kv set alarm low 30" is seen by the clock within 1 s.
 B1=12 B2=13 LP=14 STAY=1800000
 LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OLH= NL=-1 LD=1
 # The board gives each shell 6 kB of stack for nesting: handlers only
@@ -114,7 +114,10 @@ main() {
   ((DIRTY)) && draw
  done
 }
-# the lamp's settings preset when missing, so that "kv list alarm" shows them
+# every setting preset when missing, so that "kv list alarm" shows them
+# all: the alarm off, the board's own time zone (UTC if none), the lamp
+kv get alarm alarm AL || kv set alarm alarm -600
+kv get alarm tz t || kv set alarm tz "${TZ:-UTC0}"
 kv get alarm low LOW || kv set alarm low 50
 kv get alarm high HIGH || kv set alarm high 100
 kv get alarm fade FADE || kv set alarm fade 30000
