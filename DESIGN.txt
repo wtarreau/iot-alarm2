@@ -66,9 +66,9 @@ esh/  option B, the one in use:
   assignments: "A=1 B:=2" fails; write "A=1; B:=2". $(..) runs in the
   same shell (variables set inside leak out). `button` prints one line
   per pin: join with set -- $(button) before matching "12 held".
-  On Unix, unknown board commands fall through to system binaries:
-  `passwd` runs /usr/bin/passwd and HANGS waiting for input; `ip`
-  exists too. Stub or sed them in tests.
+  On Unix, unknown board commands fall through to system binaries
+  (e.g. `ip`; one that waits for input hangs the test). Stub or sed
+  any board command a test reaches that Unix esh lacks.
 - SH_SCRIPT_MAX 8192 on 8266 (was 4096).
 
 == Behavior of esh/alarm (must match c/main/alarm.c unless noted) ==
@@ -83,7 +83,7 @@ Buttons (esh `button wait 12,13 100`, events short|long|repeat):
           and leaves. Tens-of-hours cycling encodes "off": see below.
   tz:     b1 +1 h (wraps 14 -> -12), writes TZ=UTC-n (plain offset,
           drops DST rules); b2 short -> password screen; b2 long leaves.
-  passwd: shown in seg7 if [0-9abcdefhijnpqrtuy-] and <=9 chars, else
+  password screen: shown in seg7 if [0-9abcdefhijnpqrtuy-] and <=9 chars, else
           disp text on 2 lines of 16; b2 short leaves.
   Menus time out to clock: 60 s, password 30 s; leave saves changes.
 Lamp LS: 0 off, 1 low, 2 sunrise (pwm fade -q to high in fade ms),
@@ -113,11 +113,11 @@ while in a menu (menu edits must not be clobbered).
   high   100      same units
   fade   30000    ms, both sunrise and fade out
   stay   1800000  ms at the top
-esh's own: namespace esh key telnet_pw, Wi-Fi (wifi connect). The
-password reads either way: "passwd" (prints it alone since esh 8edc84b)
-or "kv get esh telnet_pw [var]" (confirmed on the board). kv with a
-var needs no $(..) (saves a stack level) and has no Unix hang, so
-esh/alarm uses kv (the key is stable). esh's "passwd" command was renamed; don't use it.
+esh's own: namespace esh key telnet_pw, Wi-Fi (wifi connect). esh/alarm
+reads the password with "kv get esh telnet_pw PW" (the key is stable;
+no $(..), so no stack level). esh's command for it is
+"telnetpw" (esh 5168b68, was "passwd"): shows it, "telnetpw new"
+draws one; the script doesn't need it.
 Each shell has its own $TZ: telnet shells start with esh's build TZ
 (empty = UTC), so `date` there is UTC unless "kv get alarm tz TZ".
 

@@ -139,8 +139,8 @@ Details:
   - telnet password: esh reads it from ux_kv("esh","telnet_pw") at
     esh_start(). app.c writes a 7-segment-safe one there first if none
     is saved, from the alphabet abcdefhijnpqrtuy234678 (seg7 cannot draw
-    k m v w x z, and g=9, s=5 look identical). "passwd" can later set
-    anything; the screen then shows unsupported letters as blanks.
+    k m v w x z, and g=9, s=5 look identical). esh's "telnetpw" can
+    later set anything; the screen then shows unsupported letters as blanks.
   - no file system at all (settings in NVS): SPIFFS code is not linked.
   - esh's "disp" is not built (CONFIG_UX_OLED_SSD1306 off): the app owns
     the OLED, so no fonts in RAM. esh's "i2c" shares the bus.
@@ -163,7 +163,7 @@ there.
                and leaves the console usable for debugging)
   esh/test/run.sh  runs it on esh's Unix port built with the 8266 limits
                (SH_LINE_MAX=128 SH_MAX_DEPTH=8 SH_SCRIPT_MAX=8192
-               SH_CAPTURE_MAX=2048 SH_MAX_FD=6), button/pwm/date/passwd
+               SH_CAPTURE_MAX=2048 SH_MAX_FD=6), button/pwm/date
                stubbed (pwm fades computed), the real kv (esh 681660e,
                kept in out/kv through $ESPUX_KV),
                $MS replaced by a fake clock, real "disp" to PNG.
@@ -189,7 +189,8 @@ there.
 
 Written against esh up to 681660e, using all the features asked for:
   - "kv" (be6683c, portable since 681660e): the settings.
-  - "passwd" prints the password alone (8edc84b): PW=$(passwd).
+  - the telnet password read from esh's key: kv get esh telnet_pw PW
+    (esh's command, "passwd" then "telnetpw" since 5168b68, not used).
   - "date -v" (fe9f933, e700f98): one call per turn sets $YEAR $WDAY
     $HOUR $MIN $SEC and $TZOFF, no capture, no "set --", no leading
     zeros to strip; the menu's hours are TZOFF/3600 (half-hour zones
