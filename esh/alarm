@@ -101,8 +101,6 @@ tick() {
 main() {
  button add $B1,$B2 || { echo "alarm: cannot follow buttons $B1,$B2" >&2; return 1; }
  oled >/dev/null 2>&1 || { echo "alarm: no OLED in this firmware (espux board > SSD1306)" >&2; return 1; }
- # a bedroom: the OLED as dim as it goes (appli.lua's setContrast(0))
- oled contrast 0
  DIRTY=1
  while true; do
   button wait $B1,$B2 100 && btn $((PIN==B1?1:2)) $EVENT

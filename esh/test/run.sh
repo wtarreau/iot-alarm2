@@ -64,7 +64,7 @@ pwm() {
   P0=$P1 PMS=0 PQ=0
  fi
 }
-oled() { OLED="$*"; }
+oled() { return 0; }
 snap() { disp save "$1.png"; }
 # "while true" ends at END
 true() { ((NOW<END)); }
@@ -79,8 +79,7 @@ source alarm
 disp output png screen.png 128 32
 # 1 s in: clock; 06:45 local after 2 s
 END=1500; main; snap clock
-[ "$OLED" = "contrast 0" ] && ok=1 || ok=0
-check "ok && LS==0 && D==0 && TZH==1 && AL==-600" "idle at start, lamp off, OLED dimmed, no settings"
+check "LS==0 && D==0 && TZH==1 && AL==-600" "idle at start, lamp off, no settings"
 # button 1: faint, again: off
 Q="1700:12:short"; END=2000; main
 check "LS==1 && D==244" "faint"
