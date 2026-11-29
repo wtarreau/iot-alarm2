@@ -157,7 +157,7 @@ there.
 5. Option B: the alarm as an esh script (esh/)
 ---------------------------------------------
 
-  esh/alarm     3.6 kB of esh (the 8266 build takes scripts up to 8 kB
+  esh/alarm     3.7 kB of esh (the 8266 build takes scripts up to 8 kB
                since esh bfcd6df)
   esh/autorun   sources it and runs the loop on the console (^C stops it
                and leaves the console usable for debugging)
@@ -167,7 +167,8 @@ there.
                stubbed (pwm fades computed), the real kv (esh 681660e,
                kept in out/kv through $ESPUX_KV),
                $MS replaced by a fake clock, real "disp" to PNG.
-               24 checks pass: sh esh/test/build-esh.sh esh/test/esh8266;
+               24 checks pass, plus one running the real autorun:
+               sh esh/test/build-esh.sh esh/test/esh8266;
                ESH=$PWD/esh/test/esh8266 sh esh/test/run.sh
                (build-esh.sh takes its source list from esh's Makefile)
   Settings: kv namespace "alarm", keys alarm (minutes), faint (0-1023),
@@ -193,14 +194,13 @@ Written against esh up to 681660e, using all the features asked for:
     on two lines of 16. So any password works in B.
 Design lessons:
   - SH_MAX_DEPTH counts sourced files too. It was 6 and the script hit
-    it; now 8 on the 8266 (bfcd6df), and the script nests 5 at most
-    (autorun > main > tick > load > lset), $(date +%z) being gone.
-    "exec file" (esh 78a9e00) runs a file at the level of the script it
-    replaces, but changes nothing here: autorun's "source alarm" level
-    ends before "main" is called, so main already runs at level 2.
-    Measured on Unix esh with depth 8: 7 levels left for functions with
-    "source lib; f" and with "exec lib2" alike. It would save a level
-    only if the sourced file itself ran the loop.
+    it; now 8 on the 8266 (bfcd6df), and $(date +%z) is gone.
+    autorun is now ". alarm; exec main": "exec function" (esh 4b40e7e)
+    is a tail call, so main runs at autorun's level and the deepest
+    chain is 4 (main > tick > load > lset). Measured on Unix esh with
+    depth 8: 7 levels left for functions after "source lib; f", 8 after
+    ". lib; exec f". ("exec file", 78a9e00, alone gained nothing here:
+    the sourced file only defines functions.)
   - buttons: "button wait" (esh bc265bc): polled every 10 ms in the
     background by a timer, events queued (short at release, long,
     repeat), so script work no longer loses presses. Holding button 1
@@ -257,7 +257,7 @@ Lua property that the application is a file changed over telnet, while
 A needs a serial reflash for every change. B is preferred. A stays useful as
 the reference logic (host-tested) and as the fallback if heap or timing turn
 out short on hardware. Remaining limits of B: integer math and 128-character lines, nothing the script hits;
-nesting 8 (5 used), scripts 8 kB (3.6 kB). Telnet no longer needs shared
+nesting 8 (4 used), scripts 8 kB (3.7 kB). Telnet no longer needs shared
 variables: kv.
 
 Implemented in esh (all used by esh/alarm now): disp seg7 -u,
