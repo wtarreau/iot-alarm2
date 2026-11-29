@@ -1,0 +1,280 @@
+iot-alarm on ESPUX - design notes
+=================================
+
+Goal: replace iot-alarm (Lua on NodeMCU) on its ESP8285 (1 MB flash)
+with something built on espux, with a telnet/serial shell from esh to
+debug, reconfigure and upgrade it.
+New in the menu: in the time zone screen (long press on
+button 2), a short press shows the telnet password, the next short
+press goes back to the clock.
+
+Two options were prototyped here, both behave the same:
+
+  A. c/   the alarm in C on espux, esh embedded as a component (like
+          esh's examples/thermostat): esh gives the console,
+          telnet, password, wifi/gpio/i2c/free... commands; the app adds
+          "alarm", "light" and "tz".
+  B. esh/  the alarm as an esh script (esh/alarm, started by esh/autorun)
+          on the stock esh firmware built with the OLED.
+
+1. What iot-alarm (Lua) does
+----------------------------
+
+Hardware (iot-alarm/conf/board.lua): lamp PWM on GPIO14 at 200 Hz, duty
+= level^2/1023 (level 0..1023), buttons on GPIO12 and 13 to ground
+(pull-ups), SSD1306 128x32 at 0x3c on SDA=GPIO4 SCL=GPIO5, LED on GPIO2.
+
+Light states: idle, faint (sys_pwm_onoff, 160 by default), full_start
+(ramp up 30 s), full (30 min), full_stop (ramp down 30 s, the Lua uses
+LIGHT_FULL_TIME there, not LIGHT_STOP_TIME; both are 30 s).
+
+Screens and buttons (debounced; events press, release = short press,
+long = 1 s, repeat every 200 ms, stop = release after long):
+
+  clock     "W  HH:MM" (W = weekday 1-7, Sunday = 1), 7-segment font
+            b1 press/repeat: off<->faint, or next sunrise state
+            b1 long: start sunrise, or next state
+            b2 short: alarm screen;  b2 long: time zone screen
+  alarm     "HH:MM", underlined digit; hour -10..-1 = alarm off, shown
+            "-D:MM" keeping the ones digit of the hour
+            b1: +1 on the digit (repeats); b2 short: digit to the left
+            (5,4,2,1 cyclic); b2 long: back to the clock
+  timezone  "HH" offset -12..+14, applied at once
+            b1: +1 (repeats); b2 long: saved to timezone.lua, back
+
+The alarm starts the sunrise from idle during the first 2 s of the
+minute. The Lua kept the alarm time in RAM only (lost at each restart),
+and "stop" in the time zone screen added one more hour (a bug).
+
+Config files on its flash: netconf.lua (ssid, password), sysconf.lua
+(sys_pwm_onoff...), timezone.lua (time_offset). Telnet password default:
+chipid .. flashid .. flashsize (digits only).
+
+
+2. Measured facts
+-----------------
+
+Flash (ESP8266_RTOS_SDK 3.4, 1 MB, DOUT, -Os):
+
+  stock esh firmware (no OLED)          565 kB   (esh port/esp8266)
+  stock esh firmware with OLED+disp     574 kB   (reported figure)
+  A: C alarm + esh embedded             551 kB   (c/, sdkconfig.defaults)
+  A trimmed (no WPA3, no loopback,      545 kB   (c/sdkconfig.ota)
+     esh without edit/xmodem)
+
+Where the bytes go (A): lwIP 81k, esh 78k, net80211 59k, wpa_supplicant
+50k, mbedcrypto 48k, phy 45k, pp 33k, esp8266 28k, espux 17k, nvs 17k,
+libc 16k, libgcc 16k, freertos 13k, libstdc++ 10k (NVS is C++), vfs 8k...
+The alarm itself (libmain) is 4 kB. So C vs shell is NOT a flash
+question: ~420 kB is the SDK/Wi-Fi/lwIP floor whatever runs on top.
+
+mbedcrypto stays even with CONFIG_WPA_MBEDTLS_CRYPTO=n and WPA3 off:
+wpa_supplicant's crypto_mbedtls-ec.c is still referenced (SAE/DPP code
+called from the closed libraries). Removing it needs linker stubs.
+
+Static RAM (.data + .bss): A 14.2 kB, stock esh 12.2 kB, esh with the
+OLED's disp 13.4 kB (measured at esh bc265bc). The fonts are in flash
+(ux_font8x8 at 0x4028a34c): the SDK puts .rodata in flash, and its
+exception handler serves byte loads from there. An earlier "11 kB, mostly
+fonts" figure was wrong (a static palette and a second framebuffer, both
+removed in esh 4eefe90). disp's 512-byte picture comes from the heap.
+
+SDK PITFALL: CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE breaks the
+firmware silently: components/esp8266/source/startup.c does
+assert(xTaskCreate(user_init_entry, ...) == pdPASS), so with NDEBUG the
+main task is never created, app_main is unreachable and --gc-sections
+drops everything (a 69 kB ELF; then esptool fails with "Segment ...
+lands in same 64KB flash mapping"). Never disable assertions on this SDK.
+
+
+3. OTA on 1 MB: does not fit, for either option
+-----------------------------------------------
+
+The SDK's 1 MB two-OTA table (partitions_two_ota.1MB.csv) has two slots
+of 448 kB and no room for files. The images are 545-575 kB, and the
+platform floor alone is ~420 kB. Dual-slot OTA is out on the ESP8285.
+
+The SDK's "boot copy app" (CONFIG_ESP8266_BOOT_COPY_APP, marked "not
+released") copies ota_1 over ota_0 at boot, uncompressed: the staging
+area still needs a full image.
+
+What would work (proposal, for espux, useful to esh and ebasic on any
+1 MB board): a compressed staging area. Single app slot of ~576 kB at
+0x10000, the rest (~384 kB minus NVS) holds a gzip/deflate image (xtensa
+code compresses to ~60-65%: ~350 kB for 560 kB), received over HTTP or
+telnet; the bootloader (a subproject, replaceable) inflates it over the
+app slot and boots it. Arduino's ESP8266 core does exactly this (eboot
++ compressed Update). Costs a small inflater (uzlib/tinf, 3-4 kB) in
+the bootloader, and the files/NVS region must not overlap staging (or
+the staging area doubles as the file system, wiped by an upgrade, with
+settings kept in NVS).
+
+Without it, the firmware is reflashed over serial. That's the same as
+the Lua setup: NodeMCU itself was never upgraded OTA, only lfs.img (the
+application) was. With option B the application is again a file, so it
+keeps that property; option A loses it until compressed OTA exists.
+
+
+4. Option A: C on espux + esh embedded (c/)
+-------------------------------------------
+
+  c/main/alarm.[ch]  portable logic (no ESP header): events in, level
+                     and drawing out. Host-tested: c/test (make -C
+                     c/test: 41 checks, PNGs of each screen in out/)
+  c/main/app.c       ESP8266 glue: NVS settings (ux_kv "alarm"/alarm,
+                     faint, tz), Wi-Fi (ux_wifi_*), SNTP (ux_ntp_start),
+                     I2C+OLED (ux_oled over ux_fb), PWM (ux_pwm 200 Hz),
+                     buttons polled every 10 ms (ux_deb), the clock in
+                     the main task, esh started with three commands.
+  build: . ~/espressif/esp8266/env.sh; cd c; mkdir -p build;
+         touch build/sdkconfig; idf.py -D SDKCONFIG=$PWD/build/sdkconfig build
+         (SDKCONFIG must be absolute, the SDK resolves it from build/)
+
+Details:
+  - time: esh's own POSIX TZ code (sh_time_format(tz, port_time(), ...))
+    rather than libc's setenv/tzset, so it's thread-safe with the shells.
+    TZ is a full POSIX string (DST rules ok, default
+    CET-1CEST,M3.5.0,M10.5.0/3); the menu shows the current offset (%z)
+    and, when changed, replaces the TZ by a plain "UTC-N".
+  - telnet password: esh reads it from ux_kv("esh","telnet_pw") at
+    esh_start(). app.c writes a 7-segment-safe one there first if none
+    is saved, from the alphabet abcdefhijnpqrtuy234678 (seg7 cannot draw
+    k m v w x z, and g=9, s=5 look identical). "passwd" can later set
+    anything; the screen then shows unsupported letters as blanks.
+  - no file system at all (settings in NVS): SPIFFS code is not linked.
+  - esh's "disp" is not built (CONFIG_UX_OLED_SSD1306 off): the app owns
+    the OLED, so no fonts in RAM. esh's "i2c" shares the bus.
+  - extra behavior vs Lua: alarm saved; settings screens return to the
+    clock after 60 s (password screen 30 s), saving what changed; the
+    colon blinks; "stop" no longer adds an hour on the TZ screen.
+
+RAM estimate (not measured): SDK main task kept for the clock (4 kB),
+esh console 10 kB + telnetd 3 kB, +10 kB per telnet session.
+The console stack could be lowered (cfg.stack) since no script runs
+there.
+
+
+5. Option B: the alarm as an esh script (esh/)
+---------------------------------------------
+
+  esh/alarm     3.6 kB of esh (the 8266 build takes scripts up to 8 kB
+               since esh bfcd6df)
+  esh/autorun   sources it and runs the loop on the console (^C stops it
+               and leaves the console usable for debugging)
+  esh/test/run.sh  runs it on esh's Unix port built with the 8266 limits
+               (SH_LINE_MAX=128 SH_MAX_DEPTH=8 SH_SCRIPT_MAX=8192
+               SH_CAPTURE_MAX=2048 SH_MAX_FD=6), button/pwm/date/passwd
+               stubbed (pwm fades computed), the real kv (esh 681660e,
+               kept in out/kv through $ESPUX_KV),
+               $MS replaced by a fake clock, real "disp" to PNG.
+               24 checks pass: sh esh/test/build-esh.sh esh/test/esh8266;
+               ESH=$PWD/esh/test/esh8266 sh esh/test/run.sh
+               (build-esh.sh takes its source list from esh's Makefile)
+  Settings: kv namespace "alarm", keys alarm (minutes), faint (0-1023),
+  tz (POSIX), the same as option A's. The loop reads them again every
+  second on the clock screen, so a telnet session just does
+  "kv set alarm alarm 450" (or tz, faint): no files, no mailbox.
+
+Written against esh up to 681660e, using all the features asked for:
+  - "kv" (be6683c, portable since 681660e): the settings.
+  - "passwd" prints the password alone (8edc84b): PW=$(passwd).
+  - "date -v" (fe9f933, e700f98): one call per turn sets $YEAR $WDAY
+    $HOUR $MIN $SEC and $TZOFF, no capture, no "set --", no leading
+    zeros to strip; the menu's hours are TZOFF/3600 (half-hour zones
+    truncated, as in A).
+  - "disp seg7 -u n" (df0b330): the digit being set is underlined.
+  - "pwm fade -q" (1fc84c8): sunrise (30 s to 100 %) and fade out (30 s
+    to 0) run in the background along a square law, which is exactly
+    the Lua's level^2 curve; the script only times the state changes.
+    One pwm command per state instead of one per 100 ms. Slight change:
+    a long press from "faint" now rises from the faint level, not from 0.
+  - the password screen: 7 segments if every character can be shown
+    (0-9, abcdefhijnpqrtuy, '-') and it has at most 9; else "disp text"
+    on two lines of 16. So any password works in B.
+Design lessons:
+  - SH_MAX_DEPTH counts sourced files too. It was 6 and the script hit
+    it; now 8 on the 8266 (bfcd6df), and the script nests 5 at most
+    (autorun > main > tick > load > lset), $(date +%z) being gone.
+  - buttons: "button wait" (esh bc265bc): polled every 10 ms in the
+    background by a timer, events queued (short at release, long,
+    repeat), so script work no longer loses presses. Holding button 1
+    at boot skips autorun (iot-core's recovery()). Clock screen ignores
+    "repeat" (appli.lua stepped the light state every 200 ms on it).
+  - the colon blink redraws only its cell (x=65) when the hour and minute
+    did not change: ~8x less I2C per second than a full redraw.
+  - BUGS FOUND AND FIXED: a data file named like the script (gone with
+    kv); the menu changing $TZ without the reload's "last seen" copy, so
+    a telnet change back to that value was missed (now compared to $TZ).
+
+RAM estimate (not measured): console running the loop 10 kB, telnetd
+3 kB, +10 kB per session, disp ~1 kB static + 512 B heap, the script's
+text and variables ~4-5 kB of heap, $(..) captures up to 2 kB. A few kB
+more than A, no longer a deciding factor.
+
+
+6. Comparison
+-------------
+
+                         A (C + esh)              B (esh script)
+  flash                  551 kB                   574 kB (stock esh+OLED)
+  heap (estimate)        base                     + a few kB
+  change the app         reflash (serial: no      edit a file over telnet,
+                         OTA on 1 MB)             like Lua's lfs.img
+  button handling        polled every 10 ms in    polled every 10 ms by
+                         its own loop             esh's "button" timer
+  limits                 none in practice         8 kB script, depth 8,
+                                                  integer math, 128-char
+                                                  lines
+  telnet/debug           esh, same                esh, same
+  config from telnet     alarm/light/tz commands  kv set alarm ... (same
+                                                  NVS keys as A)
+  tests                  host unit tests + PNGs   Unix esh + stubs + PNGs
+  lamp ramp              computed every 100 ms    pwm fade -q (background)
+  risk                   espux drivers untested   same, plus esh features
+                         on hardware              (disp, button, fade) on
+                                                  8266
+
+Both share the hardware risk: software I2C masks interrupts during each
+OLED write, and the SDK's PWM is interrupt-driven, so a full-screen
+redraw may make the lamp flicker, worst at low duty (a delayed edge adds
+up to the write's length). Check on hardware; mitigations: redraw only
+changed digits, avoid redraws during the ramp's lowest levels, shorter
+I2C chunks.
+
+
+7. Recommendation
+-----------------
+
+Update (after esh 4eefe90 and bc265bc): the two concerns against B are
+gone (disp RAM, missed button presses). Without OTA on 1 MB, B keeps the
+Lua property that the application is a file changed over telnet, while
+A needs a serial reflash for every change. B is preferred. A stays useful as
+the reference logic (host-tested) and as the fallback if heap or timing turn
+out short on hardware. Remaining limits of B: integer math and 128-character lines, nothing the script hits;
+nesting 8 (5 used), scripts 8 kB (3.6 kB). Telnet no longer needs shared
+variables: kv.
+
+Implemented in esh (all used by esh/alarm now): disp seg7 -u,
+kv, date -v, pwm fade. The password alphabet is moot for B (text
+fallback); A still generates a seg7-safe one.
+
+Design issues and solutions (esh 681660e):
+  1. nesting 6 too tight -> 8 levels and 8 kB scripts on the 8266, free
+     until used (script text taken from the heap at its size).
+  2. no UTC offset in "date -v" -> $TZOFF (seconds east, DST included).
+  3. "passwd" printed "telnet password: X" -> the password alone.
+  4. "A=1 B:=2" fails -> by design: :=, += and ++ are commands of their
+     own; write "A=1; B:=2".
+  5. no kv/pwm on Unix -> kv is portable (.espux_kv in the start
+     directory or $ESPUX_KV); pwm not (its fades run on a FreeRTOS
+     timer): the harness keeps its pwm stand-in, offered if wanted.
+  6. kv get allocated 512 bytes per call -> values up to 63 bytes are
+     read on the stack.
+  To check on hardware: "pwm fade" on the 8266 calls pwm_set_duty +
+  pwm_start every 20 ms (espux's duty-only path, no restart): verify it
+  does not glitch the period, at low duty especially.
+
+Possible next steps: (1) flash the stock esh (OLED, buttons 12,13) on
+the ESP8285 with esh/alarm and esh/autorun, check I2C/PWM/OLED/buttons,
+the loop's timing and "free" with and without a telnet session; (2) A
+on the same board if B runs short; (3) compressed OTA in espux.

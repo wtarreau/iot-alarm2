@@ -1,0 +1,18 @@
+iot-alarm2 - iot-alarm (../iot-alarm, Lua/NodeMCU) on espux + esh
+=================================================================
+
+A sunrise alarm clock for an ESP8285: lamp on PWM, two buttons, SSD1306
+128x32 OLED with 7-segment digits, SNTP time, telnet/serial shell.
+
+  NOTES.txt   findings, measurements, comparison, recommendation
+              (shared between agents: read this first)
+  c/          option A: the alarm in C on espux, esh embedded
+  esh/         option B: the alarm as an esh script
+
+Tests (no hardware needed):
+  make -C c/test                          # A: logic + screens as PNG
+  sh esh/test/build-esh.sh esh/test/esh8266 # B: esh for Unix, 8266 limits
+  ESH=$PWD/esh/test/esh8266 sh esh/test/run.sh
+
+Option A's firmware (ESP8266_RTOS_SDK 3.4, SDKCONFIG must be absolute):
+  cd c && idf.py -B build -D SDKCONFIG=$PWD/build/sdkconfig build
