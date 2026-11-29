@@ -34,6 +34,29 @@ Where each option takes them:
      (empty by default): only then does holding button 1 at power-up
      skip autorun.
 
+Settings of option B (esh/alarm), in esh's "kv" store, namespace "alarm".
+All are written with their default at boot when missing, so that
+"kv list alarm" shows them all. The clock reads them again every second
+on its clock screen, so they can be changed from telnet with
+"kv set alarm <key> <value>":
+
+  alarm  -600   the alarm, in minutes after midnight in local time
+                (7:30 = 450); negative = off, as the alarm menu stores
+                it, keeping the ones of the hour: -h*60+m for h from 1
+                to 9, hour 0 as -10 (-313 is 6:47 or 16:47 off, -600 is
+                0:00 off). Just write a time back to turn it on
+  tz     $TZ    the time zone, POSIX (e.g. CET-1CEST,M3.5.0,M10.5.0/3);
+                the default is esh's own TZ setting, else UTC0. The menu
+                writes plain offsets, e.g. UTC-2 for 2 hours east of UTC
+  low    50     button 1's light level, as "pwm" takes a duty: 50 (%),
+                or 122us for very low levels (200 Hz: 5000us = 100 %)
+  high   100    the top of the sunrise, same units
+  fade   30000  the sunrise's and the fade out's time, in ms
+
+Also kept by esh itself: the telnet password (namespace "esh", key
+telnet_pw: "passwd" shows it, "passwd -r" draws a new one) and the
+Wi-Fi network ("wifi connect ssid password" remembers it).
+
 Testing the buttons on the board: upload esh/debug, then in a shell
   . debug
   held      how long each press lasts, short (< 1 s) or long; works
