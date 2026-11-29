@@ -232,8 +232,6 @@ static int oled_init(void)
 	    ux_oled_open(&oled, &cfg) != UX_OK ||
 	    ux_oled_fb_init(&oled, &fb, px, pal) != UX_OK)
 		return -1;
-	/* appli.lua's setContrast(0): a bedroom */
-	ux_oled_contrast(&oled, 0);
 	return 0;
 }
 
