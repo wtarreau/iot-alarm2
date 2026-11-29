@@ -1,3 +1,5 @@
-# esh runs this on the console at boot: the alarm clock, until ^C
-source alarm
-main
+# esh runs this on the console at boot: the alarm clock, until ^C. "exec"
+# runs main in place of autorun, at its level (esh 4b40e7e): one more
+# level left for nesting
+. alarm
+exec main

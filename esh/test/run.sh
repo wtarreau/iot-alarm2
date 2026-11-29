@@ -149,4 +149,21 @@ check "LS==0 && D==0" "faded out"
 disp output close
 echo "$FAILS failure(s)"
 EOF
-cd out && ESPUX_KV=$PWD/kv "$ESH" test
+# the real autorun: ". alarm; exec main" runs the clock in its place
+cp ../autorun out/
+cat > out/boot <<'EOF'
+source stubs
+TZ=UTC-1
+disp output png boot.png 128 32
+# 06:45:00 local after 2 s
+END=2500
+true() {
+ ((NOW<END)) && return 0
+ ((SCR==0 && OM==6*60+45)) && echo "ok   autorun: the clock ran" || echo "FAIL autorun"
+ disp output close
+ return 1
+}
+exec autorun
+echo "FAIL autorun: exec main returned"
+EOF
+cd out && ESPUX_KV=$PWD/kv "$ESH" test && rm -f kv && ESPUX_KV=$PWD/kv "$ESH" boot
