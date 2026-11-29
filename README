@@ -27,9 +27,12 @@ Where each option takes them:
   A  menuconfig, menu "iot-alarm" (c/main/Kconfig.projbuild): these are
      the defaults.
   B  the stock esh firmware's menuconfig: "espux board" > SSD1306 OLED on
-     (128x32, 0x3c, SDA 4, SCL 5 are the defaults), and esh's "Push
-     buttons followed from startup" set to "12,13" (empty by default);
-     esh/alarm repeats the buttons and the lamp at its top: B1 B2 LP.
+     (128x32, 0x3c, SDA 4, SCL 5 are the defaults; without it the script
+     stops at once, saying so). esh/alarm sets the buttons and the lamp at
+     its top (B1 B2 LP) and follows the buttons itself ("button add"),
+     but set esh's "Push buttons followed from startup" to "12,13" too
+     (empty by default): only then does holding button 1 at power-up
+     skip autorun.
 
 Tests (no hardware needed):
   make -C c/test                          # A: logic + screens as PNG
