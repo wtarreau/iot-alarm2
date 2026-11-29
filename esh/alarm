@@ -104,6 +104,7 @@ main() {
  DIRTY=1
  while true; do
   button wait $B1,$B2 100 && btn $((PIN==B1?1:2)) $EVENT
+  ((NIP && LD)) && ip >/dev/null 2>&1 && echo "alarm: telnet $IP" && NIP=0
   tick
   ((LD)) && load
   ((NL>=0)) && lset
@@ -112,3 +113,5 @@ main() {
 }
 load
 NL=0; lset
+# for telnet: the password now, the address once Wi-Fi is up (NIP)
+echo "alarm: telnet password $(passwd), waiting for Wi-Fi"; NIP=1

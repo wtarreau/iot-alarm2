@@ -153,6 +153,7 @@ EOF
 cp ../autorun out/
 cat > out/boot <<'EOF'
 source stubs
+kv set esh telnet_pw ab3dfh7y
 TZ=UTC-1
 disp output png boot.png 128 32
 # 06:45:00 local after 2 s

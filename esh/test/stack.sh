@@ -4,7 +4,8 @@
 # shell has CONFIG_ESH_STACK (10240) minus 4 kB for nesting: 6144 bytes.
 # Each call level costs ~1.4 kB there, so the script must stay shallow.
 # The board's own commands become ":" (builtins, as on the board: stub
-# functions would add levels), and button presses are fed on every turn.
+# functions would add levels; on Unix, "passwd" would be the system's,
+# waiting for input), and button presses are fed on every turn.
 #   ESH=$PWD/esh/test/esh8266 sh esh/test/stack.sh [budget]
 cd "$(dirname "$0")"
 ESH=${ESH:-esh}
@@ -13,7 +14,7 @@ rm -rf out-stack; mkdir out-stack; cd out-stack
 FAILS=0
 measure() {
 	sed -e 's/\bpwm /: /g; s/oled >\/dev\/null 2>&1/:/' \
-	    -e 's/button add \$B1,\$B2/:/; s/PW=\$(passwd)/PW=$(echo ab3dfh7y)/' \
+	    -e 's/button add \$B1,\$B2/:/; s/\$(passwd)/$(echo ab3dfh7y)/g' \
 	    -e "s/  button wait \\\$B1,\\\$B2 100 && btn \\\$((PIN==B1?1:2)) \\\$EVENT/  $1/" \
 	    -e 's/ while true; do/ K=0; while ((K++<4)); do/' ../../alarm > alarm
 	printf '. alarm\nexec main\n' > autorun
