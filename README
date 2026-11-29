@@ -53,6 +53,26 @@ on its clock screen, so they can be changed from telnet with
   high   100    the top of the sunrise, same units
   fade   30000  the sunrise's and the fade out's time, in ms
 
+About tz: it is the POSIX TZ format, the one Linux reads in $TZ. Central
+Europe, for example:
+
+  CET-1CEST,M3.5.0,M10.5.0/3
+  |  | |    |       |      +- /3: at 03:00 local time (default 02:00)
+  |  | |    |       +-------- summer time ends: October, last Sunday
+  |  | |    +---------------- summer time starts: March, last Sunday
+  |  | +--------------------- summer zone's name, 1 hour ahead by default
+  |  +----------------------- offset: -1 means UTC+1 (the sign is inverted)
+  +-------------------------- winter zone's name
+
+Mm.w.d is a day by rule: month m (1-12), week w (1-5, 5 = the last one
+in the month), weekday d (0 = Sunday to 6). Other examples:
+  EST5EDT,M3.2.0,M11.1.0   US east coast (second Sunday of March to the
+                           first Sunday of November)
+  UTC0                     UTC, no summer time
+  UTC-2                    UTC+2 all year (what the time zone menu writes)
+With rules, the clock changes to and from summer time by itself; with a
+plain offset it has to be changed twice a year.
+
 Also kept by esh itself: the telnet password (namespace "esh", key
 telnet_pw: "passwd" shows it, "passwd -r" draws a new one) and the
 Wi-Fi network ("wifi connect ssid password" remembers it).
