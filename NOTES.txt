@@ -178,9 +178,13 @@ there.
   and the fade out's, 30000), preset at boot when missing; low and high
   are duties as "pwm" takes them (50 = 50 %, or 122us). alarm and tz
   are option A's keys; A still has "faint" (level 0-1023, 160 = 2.4 %)
-  and fixed 30 s fades. The loop reads them again every second on the
-  clock screen, so a telnet session just does "kv set alarm low 30":
-  no files, no mailbox. A changed low or high applies at once if lit.
+  and fixed 30 s fades. All five are preset at boot when missing. On
+  the clock screen the loop reads tz again every second and the others
+  at second 0 (a design choice: fewer reads, and the alarm still sees a
+  change before its minute), so a telnet session just does "kv set
+  alarm low 30": no files, no mailbox. A changed low or high applies at
+  the next minute if the lamp is lit at it. The alarm is in minutes
+  (hour*60+min, local time), as in the Lua (appli.lua line 23).
 
 Written against esh up to 681660e, using all the features asked for:
   - "kv" (be6683c, portable since 681660e): the settings.

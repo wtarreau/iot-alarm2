@@ -36,9 +36,10 @@ Where each option takes them:
 
 Settings of option B (esh/alarm), in esh's "kv" store, namespace "alarm".
 All are written with their default at boot when missing, so that
-"kv list alarm" shows them all. The clock reads them again every second
-on its clock screen, so they can be changed from telnet with
-"kv set alarm <key> <value>":
+"kv list alarm" shows them all. They can be changed from telnet with
+"kv set alarm <key> <value>": on its clock screen, the clock reads tz
+again every second, the others when the second turns to 0, just before
+it checks the alarm, so a change counts from the next minute:
 
   alarm  -600   the alarm, in minutes after midnight in local time
                 (7:30 = 450); negative = off, as the alarm menu stores
