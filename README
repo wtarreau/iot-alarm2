@@ -78,7 +78,7 @@ With rules, the clock changes to and from summer time by itself; with a
 plain offset it has to be changed twice a year.
 
 Also kept by esh itself: the telnet password (namespace "esh", key
-telnet_pw: "passwd" shows it, "passwd -r" draws a new one) and the
+telnet_pw: "kv get esh telnet_pw" shows it) and the
 Wi-Fi network ("wifi connect ssid password" remembers it).
 
 Testing the buttons on the board: upload esh/debug, then in a shell

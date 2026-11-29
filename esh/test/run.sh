@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs esh/alarm on esh's Unix port with the ESP8266's limits, the board
 # commands stubbed (button wait from a queue of timed events, pwm and
-# its fades computed, date and passwd faked; kv is the real one, in
+# its fades computed, date faked; kv is the real one, in
 # out/kv) and $MS replaced by a fake clock. "disp" is the real one,
 # drawing PNG files in out/.
 #   ESH=/path/to/esh sh esh/test/run.sh
@@ -23,8 +23,6 @@ button() {
  shift; Q="$*"
  return 0
 }
-# passwd: as on the board, kept in kv
-passwd() { kv get esh telnet_pw; }
 # a Tuesday in 2026 from 05:44:58 UTC (local time is UTC + TZ hours)
 date() {
  o=0

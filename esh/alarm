@@ -67,7 +67,8 @@ btn() {
  1:2:long|2:2:long|3:2:short) leave ;;
  2:1:*) TZH+=1; ((TZH>14)) && TZH=-12
     ((TZH>0)) && TZ=UTC-$TZH || TZ=UTC+$((-TZH)); CHG:=CHG|2 ;;
- 2:2:short) SCR=3; PW=$(passwd) || PW=- ;;
+ # the telnet password where esh keeps it (no $(..): a stack level less)
+ 2:2:short) SCR=3; kv get esh telnet_pw PW || PW=- ;;
  esac
 }
 draw() {
@@ -132,4 +133,5 @@ kv get alarm stay STAY || kv set alarm stay 1800000
 load
 NL=0; lset
 # for telnet: the password now, the address once Wi-Fi is up (NIP)
-echo "alarm: telnet password $(passwd), waiting for Wi-Fi"; NIP=1
+kv get esh telnet_pw PW || PW=-
+echo "alarm: telnet password $PW, waiting for Wi-Fi"; NIP=1
