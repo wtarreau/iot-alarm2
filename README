@@ -9,6 +9,28 @@ A sunrise alarm clock for an ESP8285: lamp on PWM, two buttons, SSD1306
   c/          option A: the alarm in C on espux, esh embedded
   esh/         option B: the alarm as an esh script
 
+Wiring (the same as ../iot-alarm's conf/board.lua; ESP8285 GPIO numbers,
+Wemos D1 mini labels for reference):
+
+  GPIO4  (D2)  OLED SDA     SSD1306 128x32, I2C address 0x3c
+  GPIO5  (D1)  OLED SCL
+  GPIO12 (D6)  button 1     to GND, internal pull-up: light, +1 in menus
+  GPIO13 (D7)  button 2     to GND, internal pull-up: menus
+  GPIO14 (D5)  lamp         PWM at 200 Hz, high = lit, to the lamp's driver
+  GPIO2  (D4)  board LED    not used (lit at 0)
+
+Holding button 1 at power-up skips B's autorun (iot-core's recovery()).
+GPIO14 floats from reset until the firmware drives it low: the lamp's
+driver needs a pull-down if a flash of light at boot matters.
+
+Where each option takes them:
+  A  menuconfig, menu "iot-alarm" (c/main/Kconfig.projbuild): these are
+     the defaults.
+  B  the stock esh firmware's menuconfig: "espux board" > SSD1306 OLED on
+     (128x32, 0x3c, SDA 4, SCL 5 are the defaults), and esh's "Push
+     buttons followed from startup" set to "12,13" (empty by default);
+     esh/alarm repeats the buttons and the lamp at its top: B1 B2 LP.
+
 Tests (no hardware needed):
   make -C c/test                          # A: logic + screens as PNG
   sh esh/test/build-esh.sh esh/test/esh8266 # B: esh for Unix, 8266 limits
