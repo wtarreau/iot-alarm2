@@ -54,6 +54,8 @@ menu reads alarm when it opens, so it shows a change made just before:
                 or 122us for very low levels (200 Hz: 5000us = 100 %)
   high   100    the top of the sunrise, same units
   fade   30000  the sunrise's and the fade out's time, in ms
+  stay   1800000  how long the light stays at the top after a sunrise,
+                in ms (30 min), before fading out
 
 About tz: it is the POSIX TZ format, the one Linux reads in $TZ. Central
 Europe, for example:

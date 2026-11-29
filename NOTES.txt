@@ -174,11 +174,12 @@ there.
                (build-esh.sh takes its source list from esh's Makefile)
   Settings: kv namespace "alarm", keys alarm (minutes, < 0 off), tz
   (POSIX), and board testing added low (button 1's
-  level, 50), high (the sunrise's top, 100) and fade (ms, the sunrise's
-  and the fade out's, 30000), preset at boot when missing; low and high
+  level, 50), high (the sunrise's top, 100) fade (ms, the sunrise's
+  and the fade out's, 30000) and stay (ms at the top, 1800000), preset
+  at boot when missing; low and high
   are duties as "pwm" takes them (50 = 50 %, or 122us). alarm and tz
   are option A's keys; A still has "faint" (level 0-1023, 160 = 2.4 %)
-  and fixed 30 s fades. All five are preset at boot when missing. On
+  and fixed 30 s fades. All six are preset at boot when missing. On
   the clock screen the loop reads tz again every second and the others
   at second 0 (a design choice: fewer reads, and the alarm still sees a
   change before its minute), so a telnet session just does "kv set
