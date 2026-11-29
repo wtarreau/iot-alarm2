@@ -1,11 +1,12 @@
 # iot-alarm in esh (option B), sourced by autorun. Same behavior as
 # c/main/alarm.c. Settings in kv namespace "alarm": alarm (minutes, < 0
 # off), tz (POSIX), low (button 1's level), high (the sunrise's top),
-# fade (ms, the sunrise's and the fade out's); low and high as "pwm"
+# fade (ms, the sunrise's and the fade out's), stay (ms at the top
+# before fading out); low and high as "pwm"
 # takes them: 50 (%) or 122us. All listed in README. On the clock
 # screen, tz is read again every second (the time depends on it), the
 # others when the second turns to 0, before the alarm is checked.
-B1=12 B2=13 LP=14 STAY=1800000
+B1=12 B2=13 LP=14
 LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OLH= NL=-1 LD=1 LZ=0
 # The board gives each shell 6 kB of stack for nesting: handlers only
 # set NL (the lamp's new state), LD and LZ (settings, tz to read) and
@@ -14,6 +15,7 @@ LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OLH= NL=-1 LD=1 LZ=0
 load() {
  kv get alarm alarm AL || AL=-600
  kv get alarm low LOW; kv get alarm high HIGH; kv get alarm fade FADE
+ kv get alarm stay STAY
  # a level changed while lit at it: applied now
  [ "$LOW/$HIGH" = "$OLH" ] || { ((LS==1 || LS==3)) && NL=$LS; OLH=$LOW/$HIGH; }
  kv get alarm tz TZ; LD=0 LZ=0
@@ -21,7 +23,9 @@ load() {
 # the lamp to NL: 0 off, 1 low, 2 sunrise, 3 high, 4 fading out; the
 # fades run in the background along a square law, as the eye wants
 lset() {
- LS=$NL LT=$MS NL=-1
+ # relit at a changed level: its time keeps running (stay, fades)
+ ((NL!=LS)) && LT=$MS
+ LS=$NL NL=-1
  case $LS in
  0) pwm $LP 200 0 ;;
  1) pwm $LP 200 $LOW ;;
@@ -124,6 +128,7 @@ kv get alarm tz t || kv set alarm tz "${TZ:-UTC0}"
 kv get alarm low LOW || kv set alarm low 50
 kv get alarm high HIGH || kv set alarm high 100
 kv get alarm fade FADE || kv set alarm fade 30000
+kv get alarm stay STAY || kv set alarm stay 1800000
 load
 NL=0; lset
 # for telnet: the password now, the address once Wi-Fi is up (NIP)

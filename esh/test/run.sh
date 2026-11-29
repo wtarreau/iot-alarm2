@@ -81,8 +81,9 @@ disp output png screen.png 128 32
 END=1500; main; snap clock
 kv get alarm low l; kv get alarm high h; kv get alarm fade f
 kv get alarm alarm a; kv get alarm tz z; [ "$z" = UTC-1 ] && ok=1 || ok=0
+kv get alarm stay st
 check "LS==0 && D==0 && TZH==1 && AL==-600" "idle at start, lamp off, no settings"
-check "a==-600 && ok && l==50 && h==100 && f==30000" "all settings preset in kv: $a $z $l $h $f"
+check "a==-600 && ok && l==50 && h==100 && f==30000 && st==1800000" "all settings preset in kv: $a $z $l $h $f $st"
 # button 1: low, again: off
 Q="1700:12:short"; END=2000; main
 check "LS==1 && D==5000" "low (50 %)"
@@ -163,13 +164,18 @@ kv set alarm high 60; END=253500; main
 check "LS==3 && D==8000" "high changed: not before the next minute"
 END=302500; main
 check "LS==3 && D==6000" "high changed while lit, at 06:50:00"
+# stay 70 s, read at 06:51:00: the top (since 06:49:10) ends, fading out
+kv set alarm stay 70000; END=362500; main
+check "LS==4" "stay 70 s: fading out after 70 s at the top ($LS)"
+END=373000; main
+check "LS==0 && D==0" "faded out after stay"
+kv set alarm stay 1800000
 # an alarm set from telnet for 06:52: the alarm menu shows it at once
-Q="302700:12:short 302900:12:short"; END=303200; main
-kv set alarm alarm $((6*60+52)); Q="303300:13:short"; END=303500; main
+kv set alarm alarm $((6*60+52)); Q="373300:13:short"; END=373500; main
 check "SCR==1 && AL==412" "alarm menu: telnet's 06:52 shown at once ($AL)"
 snap alarm-from-telnet
 # leaving without a change; read at 06:51:00, fires at 06:52:00
-Q="303700:13:long"; END=421900; main
+Q="373700:13:long"; END=421900; main
 check "LS==0 && AL==412" "alarm from telnet read, idle at 06:51:59"
 END=422500; main
 check "LS==2" "alarm from telnet: sunrise at 06:52:00 ($LS)"
