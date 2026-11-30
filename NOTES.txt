@@ -118,29 +118,29 @@ keeps that property; option A loses it until compressed OTA exists.
 4. Option A: C on espux + esh embedded (c/)
 -------------------------------------------
 
-  c/main/alarm.[ch]  portable logic (no ESP header): events in, level
-                     and drawing out. Host-tested: c/test (make -C
-                     c/test: 41 checks, PNGs of each screen in out/)
-  c/main/app.c       ESP8266 glue: NVS settings (ux_kv "alarm"/alarm,
-                     faint, tz), Wi-Fi (ux_wifi_*), SNTP (ux_ntp_start),
-                     I2C+OLED (ux_oled over ux_fb), PWM (ux_pwm 200 Hz),
-                     buttons polled every 10 ms (ux_deb), the clock in
-                     the main task, esh started with three commands.
+  c/main/alarm.[ch]  portable logic (no ESP header): events in, duty
+                     and drawing out, AL_* bits for what to save or
+                     read. Host-tested: c/test (make -C c/test: 55
+                     checks, PNGs of each screen in out/)
+  c/main/app.c       ESP8266 glue: NVS settings (ux_kv "alarm": B's six
+                     keys, preset, read again as B does), Wi-Fi
+                     (ux_wifi_*), SNTP (ux_ntp_start), I2C+OLED (ux_oled
+                     over ux_fb), PWM (ux_pwm 200 Hz), buttons polled
+                     every 10 ms (ux_deb), the clock in the main task,
+                     esh started with one command (light).
   build: . ~/espressif/esp8266/env.sh; cd c; mkdir -p build;
          touch build/sdkconfig; idf.py -D SDKCONFIG=$PWD/build/sdkconfig build
          (SDKCONFIG must be absolute, the SDK resolves it from build/)
 
 Details:
-  - time: esh's own POSIX TZ code (sh_time_format(tz, port_time(), ...))
+  - time: esh's own POSIX TZ code (esh_time_format(tz, esh_port_time(), ...))
     rather than libc's setenv/tzset, so it's thread-safe with the shells.
     TZ is a full POSIX string (DST rules ok, default
     CET-1CEST,M3.5.0,M10.5.0/3); the menu shows the current offset (%z)
     and, when changed, replaces the TZ by a plain "UTC-N".
-  - telnet password: esh reads it from ux_kv("esh","telnet_pw") at
-    esh_start(). app.c writes a 7-segment-safe one there first if none
-    is saved, from the alphabet abcdefhijnpqrtuy234678 (seg7 cannot draw
-    k m v w x z, and g=9, s=5 look identical). esh's "telnetpw" can
-    later set anything; the screen then shows unsupported letters as blanks.
+  - telnet password: esh's own (it makes one at esh_start() if none is
+    saved), shown in 7 segments if they can draw it, else in text, as B.
+    (Until 2026-11-30 app.c made a 7-segment-safe one itself.)
   - no file system at all (settings in NVS): SPIFFS code is not linked.
   - esh's "disp" is not built (CONFIG_UX_OLED_SSD1306 off): the app owns
     the OLED, so no fonts in RAM. esh's "i2c" shares the bus.
@@ -178,8 +178,9 @@ there.
   and the fade out's, 30000) and stay (ms at the top, 1800000), preset
   at boot when missing; low and high
   are duties as "pwm" takes them (50 = 50 %, or 122us). alarm and tz
-  are option A's keys; A still has "faint" (level 0-1023, 160 = 2.4 %)
-  and fixed 30 s fades. All six are preset at boot when missing. On
+  were option A's keys; A had "faint" (level 0-1023) and fixed 30 s
+  fades until 2026-11-30, it now has the same six. All six are preset
+  at boot when missing. On
   the clock screen the loop reads tz again every second and the others
   at second 0 (a design choice: fewer reads, and the alarm still sees a
   change before its minute), so a telnet session just does "kv set
@@ -337,3 +338,16 @@ On the board (2026-11-29, ESP8285 with stock esh + OLED, B):
 
 Possible next steps: (1) the checks above; (2) A on the same board if B
 runs short; (3) compressed OTA in espux.
+
+2026-11-30: esh b7480e2 renamed its API to esh_* / ESH_*, which broke
+A's build and esh/test's stack wrapper (and would have silently dropped
+the test esh's -DSH_* limits). Both fixed; stack.sh's worst path is now
+5724 of 6144 bytes (5570 before, esh grew). A then caught up with B, in
+steps: esh's button events (a long press no longer lights low first,
+repeats no longer step the lamp), low/high/fade/stay in "pwm" units
+with fades even in sqrt(duty) as "pwm fade -q", the rereads (tz each
+second, the rest at second 0, alarm when its menu opens; the "alarm"
+and "tz" commands removed), esh's own password shown in text when 7
+segments can't, the boot messages, the colon's cell alone. Host test
+55 checks; image 584 kB in the 960 kB factory slot. Still never run on
+the board.

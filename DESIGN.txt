@@ -17,13 +17,18 @@ DESIGN.txt - design notes for iot-alarm2
 - Distinguish board verification from Unix harness results.
 
 == Directory structure ==
-c/   option A: C on espux + esh embedded. Reference/fallback. Host
-     tests (make -C c/test: 41 checks, PNGs). Builds with SDK 3.4:
+c/   option A: C on espux + esh embedded. Fallback. Host tests
+     (make -C c/test: 55 checks, PNGs). Builds with SDK 3.4:
        cd c && . ~/espressif/esp8266/env.sh &&
        idf.py -B build -D SDKCONFIG=$PWD/build/sdkconfig build
-     (SDKCONFIG must be absolute). NOT run on hardware. Its settings:
-     kv "alarm": alarm, tz, faint (0-1023 level). Did not get B's
-     low/high/fade/stay. Uses ux_deb + ux_pin_latch like esh.
+     (SDKCONFIG must be absolute). NOT run on hardware. Brought to
+     B's level on 2026-11-30 (after esh b7480e2 broke its build): same
+     kv keys and presets, same rereads, esh's events (release=short,
+     long, repeat), fades evenly in sqrt(duty) like "pwm fade -q",
+     esh's password (text if not seg7-able), boot messages, colon cell
+     redraw. alarm.c returns AL_* bits (SAVE/SET_TZ/LOAD_*) that app.c
+     applies. Only command: light. Uses ux_deb + ux_pin_latch like esh.
+     When B's behavior changes, change A too (or note the divergence).
 esh/  option B, the one in use:
      alarm      the clock (sourced), ~5 kB, esh limit 8 kB on 8266
      autorun    ". alarm" then "exec main" (exec = tail call, saves a
@@ -31,7 +36,7 @@ esh/  option B, the one in use:
      debug      ". debug": held (press durations, reads `button` state,
                 safe while clock runs), events (button wait; stop clock)
      test/build-esh.sh  Unix esh, 32-bit (-m32 -Os), 8266 limits, source
-                list from esh's Makefile, -Wl,--wrap=sh_new +
+                list from esh's Makefile, -Wl,--wrap=esh_new +
                 stackwrap.c: $ESH_STACK_MAX sets esh's stack check
      test/run.sh  behavior harness: 37+ checks (39 at writing)
      test/stack.sh  stack per path vs 6144 bytes (must pass)
@@ -41,7 +46,10 @@ esh/  option B, the one in use:
    After ANY esh/alarm change: run both, look at "FAIL" lines.
 
 == Design constraints ==
-- The binding limit is the STACK, not SH_MAX_DEPTH (8). Each shell task
+- esh b7480e2 (2026-11-30): every exported symbol is esh_*, macros
+  ESH_* (ESH_MAX_DEPTH...); -DSH_* would be ignored silently. Header
+  names (sh.h, sh_port.h) stay.
+- The binding limit is the STACK, not ESH_MAX_DEPTH (8). Each shell task
   has CONFIG_ESH_STACK=10240, esh keeps 4096 => 6144 for nesting. On
   32-bit Unix esh with the same check: plain cmd 0.7 kB, function call
   +1.4 kB, if/case/while/{ } +0.6 kB, $(..) +1 kB (same as a call),
@@ -57,7 +65,8 @@ esh/  option B, the one in use:
     DIRTY 1 full redraw, 2 colon cell only
   btn is one flat function (button logic inlined), leave includes the
   save, draw pads numbers by hand (no $(printf)). Worst path ~5.6 kB.
-  Keep new code flat; add a stack.sh case for any new path.
+  Keep new code flat; add a stack.sh case for any new path. With esh
+  b7480e2 the worst path is 5724 (was 5570).
 - $(..), function calls, source all cost a level. "exec main" from
   autorun saves one. Typing "main" at the prompt costs one more level
   than autorun: restart with "exec main".
@@ -69,7 +78,7 @@ esh/  option B, the one in use:
   On Unix, unknown board commands fall through to system binaries
   (e.g. `ip`; one that waits for input hangs the test). Stub or sed
   any board command a test reaches that Unix esh lacks.
-- SH_SCRIPT_MAX 8192 on 8266 (was 4096).
+- ESH_SCRIPT_MAX 8192 on 8266 (was 4096).
 
 == Behavior of esh/alarm (must match c/main/alarm.c unless noted) ==
 Screens SCR: 0 clock, 1 alarm set, 2 tz, 3 telnet password.
