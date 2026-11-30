@@ -68,7 +68,9 @@ struct alarm {
 	unsigned long light_t;  /* when it changed (ms) */
 	float from;             /* the duty then, where a fade starts */
 	int screen, digit;      /* digit: 1, 2, 4, 5 in "HH:MM" */
-	int dirty;              /* the screen must be drawn again */
+	int dirty;              /* 1: the screen must be drawn again,
+	                         * 2: only the clock's colon changed
+	                         */
 	int changed;            /* AL_SAVE_* pending for when leaving */
 	unsigned long last_ev;  /* last button event (ms), for timeouts */
 	int wd, h, m, s;        /* local time last given (wd 1-7, Sun=1) */
@@ -102,8 +104,8 @@ int alarm_tick(struct alarm *al, int wd, int h, int m, int s, unsigned long now)
  */
 float alarm_level(struct alarm *al, unsigned long now);
 
-/* the current screen drawn in f (cleared first), when al->dirty or
- * always if force; returns 1 if something was drawn
+/* the current screen drawn in f, when al->dirty or always if force
+ * (then in full); returns 1 if something was drawn
  */
 int alarm_draw(struct alarm *al, struct ux_fb *f, int force);
 

@@ -220,7 +220,11 @@ int alarm_tick(struct alarm *al, int wd, int h, int m, int s, unsigned long now)
 	int r = 0;
 
 	if (s != al->s && al->screen == SCR_CLOCK) {
-		al->dirty = 1;
+		/* the colon alone when nothing else changed */
+		if (wd == al->wd && h == al->h && m == al->m && !al->dirty)
+			al->dirty = 2;
+		else
+			al->dirty = 1;
 		/* what a telnet session may have changed: settings while
 		 * on the clock only, menus' edits must stay
 		 */
@@ -245,11 +249,19 @@ int alarm_tick(struct alarm *al, int wd, int h, int m, int s, unsigned long now)
 
 int alarm_draw(struct alarm *al, struct ux_fb *f, int force)
 {
+	struct ux_seg7_dim d;
 	char buf[24];
 	int ah, ul = -1;
 
 	if (!al->dirty && !force)
 		return 0;
+	if (al->dirty == 2 && !force && al->screen == SCR_CLOCK) {
+		/* its cell alone: less to send, no flicker */
+		al->dirty = 0;
+		ux_seg7_dim(1, &d);
+		ux_seg7_char(f, 5 * d.adv, 0, al->s & 1 ? ' ' : ':', 1, 1, 0, 0);
+		return 1;
+	}
 	al->dirty = 0;
 	ux_gfx_boxf(f, 0, 0, f->w - 1, f->h - 1, 0);
 	switch (al->screen) {

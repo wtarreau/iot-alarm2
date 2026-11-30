@@ -228,14 +228,25 @@ static void test_reload(void)
 	alarm_tick(&al, 2, 7, 29, 58, 1000);
 	al.dirty = 0;
 	r = alarm_tick(&al, 2, 7, 29, 59, 2000);
-	CHECK(r == AL_LOAD_TZ && al.dirty, "next second: tz, redraw %d %d", r, al.dirty);
+	CHECK(r == AL_LOAD_TZ && al.dirty == 2, "next second: tz, colon %d %d", r, al.dirty);
 	r = alarm_tick(&al, 2, 7, 29, 59, 2100);
 	CHECK(r == 0, "same second %d", r);
 	al.dirty = 0;
 	r = alarm_tick(&al, 2, 7, 30, 0, 3000);
-	CHECK(r == AL_LOAD_ALL && al.dirty, "second 0: all, redraw %d %d", r, al.dirty);
+	CHECK(r == AL_LOAD_ALL && al.dirty == 1, "second 0: all, full redraw %d %d", r, al.dirty);
+	/* the colon's cell alone gives the same screen as a full redraw */
+	{
+		uint8_t full[sizeof(px)];
+
+		alarm_draw(&al, &fb, 1);
+		alarm_tick(&al, 2, 7, 30, 1, 3050);
+		CHECK(al.dirty == 2 && alarm_draw(&al, &fb, 0), "colon drawn");
+		memcpy(full, px, sizeof(px));
+		alarm_draw(&al, &fb, 1);
+		CHECK(!memcmp(full, px, sizeof(px)), "colon cell = full redraw");
+	}
 	hold(&al, 2, 0, 3100);
-	r = alarm_tick(&al, 2, 7, 30, 1, 5000);
+	r = alarm_tick(&al, 2, 7, 30, 2, 5000);
 	r |= alarm_tick(&al, 2, 7, 31, 0, 60000);
 	CHECK(al.screen == SCR_TZ && r == 0, "none in a menu %d", r);
 }
