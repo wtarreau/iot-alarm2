@@ -58,7 +58,7 @@ static int tz_offset_hours(const char *s)
 	char z[8];
 	int v;
 
-	sh_time_format(s, port_time(), "%z", z, sizeof(z));
+	esh_time_format(s, esh_port_time(), "%z", z, sizeof(z));
 	v = atoi(z);            /* "+0130" -> 130 */
 	return v / 100;
 }
@@ -123,7 +123,7 @@ static void passwd_init(void)
 
 /* ---- shell commands ---- */
 
-static int c_alarm(struct sh_ctx *c, int argc, char **argv)
+static int c_alarm(struct esh_ctx *c, int argc, char **argv)
 {
 	int h, m, r = 0;
 
@@ -150,27 +150,27 @@ static int c_alarm(struct sh_ctx *c, int argc, char **argv)
 	m = alarm_m(&al);
 	xSemaphoreGive(lock);
 	if (r)
-		return sh_usage(c, argv[0]);
+		return esh_usage(c, argv[0]);
 	if (h < 0)
-		sh_printf(c, "off (-%d:%02d)\n", (10 - h) % 10, m);
+		esh_printf(c, "off (-%d:%02d)\n", (10 - h) % 10, m);
 	else
-		sh_printf(c, "%02d:%02d\n", h, m);
+		esh_printf(c, "%02d:%02d\n", h, m);
 	return 0;
 }
 
 static const char *const lnames[] = { "off", "faint", "sunrise", "full", "fading" };
 
-static int c_light(struct sh_ctx *c, int argc, char **argv)
+static int c_light(struct esh_ctx *c, int argc, char **argv)
 {
 	unsigned long now = ux_ms();
 	int i, lvl, st;
-	sh_int v;
+	esh_int v;
 
 	if (argc == 3 && !strcmp(argv[1], "faint-level")) {
-		if (sh_arg_int(c, argv[2], &v))
+		if (esh_arg_int(c, argv[2], &v))
 			return 1;
 		if (v < 0 || v > 1023) {
-			sh_eprintf(c, "light: faint-level 0 to 1023\n");
+			esh_eprintf(c, "light: faint-level 0 to 1023\n");
 			return 1;
 		}
 		xSemaphoreTake(lock, portMAX_DELAY);
@@ -181,38 +181,38 @@ static int c_light(struct sh_ctx *c, int argc, char **argv)
 		for (i = 0; i < 5 && strcmp(argv[1], lnames[i]); i++)
 			;
 		if (i == 4 || i == 5)
-			return sh_usage(c, argv[0]);
+			return esh_usage(c, argv[0]);
 		xSemaphoreTake(lock, portMAX_DELAY);
 		alarm_light_set(&al, i == 3 ? LS_FULL : i, now);
 		xSemaphoreGive(lock);
 	} else if (argc != 1)
-		return sh_usage(c, argv[0]);
+		return esh_usage(c, argv[0]);
 	xSemaphoreTake(lock, portMAX_DELAY);
 	lvl = alarm_level(&al, now);
 	st = al.light;
 	xSemaphoreGive(lock);
-	sh_printf(c, "%s, level %d/1023 (%.2f%%), faint-level %d\n",
+	esh_printf(c, "%s, level %d/1023 (%.2f%%), faint-level %d\n",
 	          lnames[st], lvl, alarm_duty(lvl), al.faint);
 	return 0;
 }
 
-static int c_tz(struct sh_ctx *c, int argc, char **argv)
+static int c_tz(struct esh_ctx *c, int argc, char **argv)
 {
 	if (argc > 2)
-		return sh_usage(c, argv[0]);
+		return esh_usage(c, argv[0]);
 	xSemaphoreTake(lock, portMAX_DELAY);
 	if (argc == 2) {
 		set_tz(argv[1], 1);
 		al.dirty = 1;
 	}
-	sh_printf(c, "%s (UTC%+d now)\n", tz[0] ? tz : "UTC", al.tz_hours);
+	esh_printf(c, "%s (UTC%+d now)\n", tz[0] ? tz : "UTC", al.tz_hours);
 	xSemaphoreGive(lock);
 	/* this shell's own $TZ follows, for "date" */
-	sh_setvar(c, "TZ", tz);
+	esh_setvar(c, "TZ", tz);
 	return 0;
 }
 
-SH_CMD_TABLE(alarm_cmds,
+ESH_CMD_TABLE(alarm_cmds,
 	{ "alarm", c_alarm, "alarm [HH:MM|on|off] - shows or sets the alarm time" },
 	{ "light", c_light, "light [off|faint|sunrise|full|faint-level n] - the lamp" },
 	{ "tz",    c_tz,    "tz [POSIX-TZ] - the clock's time zone, e.g. CET-1CEST,M3.5.0,M10.5.0/3" },
@@ -265,8 +265,8 @@ static void clock_loop(void)
 		if ((long)(now - next) >= 0) {
 			next = now + 100;
 			/* the clock is set once SNTP answered (after 2024) */
-			if (port_time() > 1704067200LL) {
-				sh_time_format(tz, port_time(), "%w %H %M %S", t, sizeof(t));
+			if (esh_port_time() > 1704067200LL) {
+				esh_time_format(tz, esh_port_time(), "%w %H %M %S", t, sizeof(t));
 				sscanf(t, "%d %d %d %d", &wd, &h, &m, &s);
 				wd++;
 			} else {
@@ -321,7 +321,7 @@ void app_main(void)
 	} else
 		printf("alarm: Wi-Fi cannot start\n");
 
-	sh_register(&alarm_cmds);
+	esh_register(&alarm_cmds);
 	cfg.autorun = NULL;             /* no file system */
 	cfg.tz = tz;
 	esh_start(&cfg);

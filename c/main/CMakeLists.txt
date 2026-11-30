@@ -6,5 +6,5 @@ idf_component_register(
 # (sh_config.h only defines what was not given)
 if(ALARM_ESH_MIN)
 	idf_component_get_property(esh_lib esh COMPONENT_LIB)
-	target_compile_definitions(${esh_lib} PRIVATE SH_EDIT=0 SH_XMODEM=0)
+	target_compile_definitions(${esh_lib} PRIVATE ESH_EDIT=0 ESH_XMODEM=0)
 endif()
