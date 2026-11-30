@@ -11,6 +11,6 @@ case "$OUT" in /*) ;; *) OUT=$OLDPWD/$OUT ;; esac
 # the sources as esh's Makefile lists them for its Unix build
 SRC=$(make -s --no-print-directory --eval 'esh-src: ; @echo $(CORE_SRC) $(UNIX_SRC)' \
       esh-src ESPUX="$E") || exit 1
-cc -m32 -Os -g -w -Wl,--wrap=sh_new -Iinclude -I"$E/include" \
-   -DSH_LINE_MAX=128 -DSH_HIST_SIZE=512 -DSH_MAX_DEPTH=8 -DSH_MAX_NEST=16 \
-   -DSH_CAPTURE_MAX=2048 -DSH_SCRIPT_MAX=8192 -DSH_MAX_FD=6 -o "$OUT" $SRC "$WRAP"
+cc -m32 -Os -g -w -Wl,--wrap=esh_new -Iinclude -I"$E/include" \
+   -DESH_LINE_MAX=128 -DESH_HIST_SIZE=512 -DESH_MAX_DEPTH=8 -DESH_MAX_NEST=16 \
+   -DESH_CAPTURE_MAX=2048 -DESH_SCRIPT_MAX=8192 -DESH_MAX_FD=6 -o "$OUT" $SRC "$WRAP"
