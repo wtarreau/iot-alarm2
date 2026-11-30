@@ -40,7 +40,7 @@
 static struct alarm al;
 static SemaphoreHandle_t lock;          /* al is shared with the shells */
 static char tz[64];                     /* POSIX TZ, "" = UTC */
-static char pw[32];                     /* for the password screen */
+static char pw[64];                     /* for the password screen */
 
 static struct ux_oled oled;
 static struct ux_fb fb;
@@ -158,23 +158,11 @@ static void apply(int r)
 		get("alarm", v, sizeof(v));
 		al.alarm = atoi(v);
 	}
-}
-
-/* a telnet password the 7 segments can show, unless one was saved
- * (esh reads it from the same place when it starts)
- */
-static void passwd_init(void)
-{
-	char p[9];
-	int i;
-
-	if (ux_kv_get("esh", "telnet_pw", pw, sizeof(pw)) == UX_OK && pw[0])
-		return;
-	for (i = 0; i < 8; i++)
-		p[i] = ALARM_PW_SET[ux_random() % (sizeof(ALARM_PW_SET) - 1)];
-	p[i] = 0;
-	ux_kv_set("esh", "telnet_pw", p);
-	snprintf(pw, sizeof(pw), "%s", p);
+	if (r & AL_LOAD_PW) {
+		if (ux_kv_get("esh", "telnet_pw", pw, sizeof(pw)) != UX_OK)
+			pw[0] = 0;
+		al.passwd = pw;
+	}
 }
 
 /* ---- shell command ---- */
@@ -231,7 +219,7 @@ static void clock_loop(void)
 	static struct ux_deb b[2];
 	static const int pins[2] = { CONFIG_ALARM_BTN1, CONFIG_ALARM_BTN2 };
 	unsigned long now, next = 0;
-	int i, wd, h, m, s, scr = -1;
+	int i, wd, h, m, s, ip_shown = 0;
 	float lvl, last_lvl = -1;
 	enum ux_deb_event ev;
 	char t[16];
@@ -269,13 +257,11 @@ static void clock_loop(void)
 			lvl = alarm_level(&al, now);
 			if (lvl != last_lvl && ux_pwm(CONFIG_ALARM_PWM, PWM_HZ, lvl) == UX_OK)
 				last_lvl = lvl;
+			if (!ip_shown && ux_net_ip(1)) {
+				printf("alarm: telnet %s\n", ux_ip_str(t, ux_net_ip(1)));
+				ip_shown = 1;
+			}
 		}
-		if (al.screen == SCR_PASSWD && scr != SCR_PASSWD) {
-			if (ux_kv_get("esh", "telnet_pw", pw, sizeof(pw)) != UX_OK)
-				pw[0] = 0;
-			al.passwd = pw[0] ? pw : NULL;
-		}
-		scr = al.screen;
 		if (have_oled && alarm_draw(&al, &fb, 0))
 			ux_fb_flush(&fb);
 		xSemaphoreGive(lock);
@@ -302,7 +288,6 @@ void app_main(void)
 		printf("alarm: NVS cannot be used, settings will not be kept\n");
 	preset();
 	load_all();
-	passwd_init();
 
 	if (ux_wifi_start() == UX_OK) {
 		if (ux_wifi_join(NULL, NULL) == UX_ENOENT && CONFIG_ALARM_WIFI_SSID[0])
@@ -316,6 +301,10 @@ void app_main(void)
 	cfg.autorun = NULL;             /* no file system */
 	cfg.tz = tz;
 	esh_start(&cfg);
+
+	/* esh made one if none was saved */
+	apply(AL_LOAD_PW);
+	printf("alarm: telnet password %s, waiting for Wi-Fi\n", pw[0] ? pw : "-");
 
 	clock_loop();
 }

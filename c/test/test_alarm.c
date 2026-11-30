@@ -248,7 +248,6 @@ static void test_tz_passwd(void)
 
 	alarm_init(&al);
 	al.tz_hours = 1;
-	al.passwd = "ab3dfh7y";
 	al.wd = 3; al.h = 6; al.m = 45;
 	png(&al, "clock");
 	al.s = 1;
@@ -268,8 +267,11 @@ static void test_tz_passwd(void)
 
 	/* short -> password, short -> clock */
 	r = click(&al, 2, t);
-	CHECK(al.screen == SCR_PASSWD && !r, "password %d %d", al.screen, r);
+	CHECK(al.screen == SCR_PASSWD && r == AL_LOAD_PW, "password %d %d", al.screen, r);
+	al.passwd = "ab3dfh7y";
 	png(&al, "passwd");
+	al.passwd = "km9sxwvg";
+	png(&al, "passwd-text");
 	click(&al, 1, t);
 	CHECK(al.screen == SCR_PASSWD, "button 1 does nothing");
 	r = click(&al, 2, t);
@@ -287,7 +289,8 @@ static void test_tz_passwd(void)
 	r = alarm_tick(&al, 1, 0, 0, 0, 200600 + 60000);
 	CHECK(al.screen == SCR_CLOCK && r == AL_SAVE_ALARM, "menu timeout saves %d", r);
 
-	CHECK(alarm_seg7_safe("ab3dfh7y") && !alarm_seg7_safe("km9s"), "seg7 safe");
+	CHECK(alarm_seg7_ok("ab3dfh7y") && alarm_seg7_ok("5-9") && !alarm_seg7_ok("km9s") &&
+	      !alarm_seg7_ok("abcdefhij0"), "seg7 ok");
 	alarm_init(&al);
 	png(&al, "clock-unset");
 }

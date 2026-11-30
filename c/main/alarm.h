@@ -47,6 +47,7 @@ enum { SCR_CLOCK, SCR_ALARM, SCR_TZ, SCR_PASSWD };
 #define AL_LOAD_TZ    0x08      /* read the time zone setting again */
 #define AL_LOAD_ALL   0x10      /* read every setting again */
 #define AL_LOAD_ALARM 0x20      /* read the alarm setting again */
+#define AL_LOAD_PW    0x40      /* read the telnet password into passwd */
 
 struct alarm {
 	/* settings (alarm_init()'s defaults, then the glue's) */
@@ -106,10 +107,10 @@ float alarm_level(struct alarm *al, unsigned long now);
  */
 int alarm_draw(struct alarm *al, struct ux_fb *f, int force);
 
-/* 1 if every character of s can be shown in 7 segments, without two of
- * them looking alike (g/9, s/5); the password alphabet below is
+/* 1 if s can be shown in 7 segments on the screen: at most 9 of
+ * 0-9 abcdefhijnpqrtuy - (others missing or looking alike); the
+ * password screen writes it in text otherwise
  */
-int alarm_seg7_safe(const char *s);
-#define ALARM_PW_SET "abcdefhijnpqrtuy234678"
+int alarm_seg7_ok(const char *s);
 
 #endif

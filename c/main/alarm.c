@@ -199,9 +199,10 @@ int alarm_button(struct alarm *al, int btn, enum ux_deb_event ev, unsigned long 
 			/* applied at once, saved when leaving */
 			al->changed |= AL_SAVE_TZ;
 			r = AL_SET_TZ;
-		} else if (ev == UX_DEB_RELEASE)
+		} else if (ev == UX_DEB_RELEASE) {
 			set_screen(al, SCR_PASSWD);
-		else if (ev == UX_DEB_LONG)
+			r = AL_LOAD_PW;
+		} else if (ev == UX_DEB_LONG)
 			r = leave(al);
 		break;
 	case SCR_PASSWD:
@@ -271,17 +272,25 @@ int alarm_draw(struct alarm *al, struct ux_fb *f, int force)
 		snprintf(buf, sizeof(buf), "%02d", al->tz_hours);
 		break;
 	case SCR_PASSWD:
-		snprintf(buf, sizeof(buf), "%.9s", al->passwd ? al->passwd : "--------");
+		if (!al->passwd || !*al->passwd)
+			snprintf(buf, sizeof(buf), "-");
+		else if (alarm_seg7_ok(al->passwd))
+			snprintf(buf, sizeof(buf), "%s", al->passwd);
+		else {
+			/* in text, 2 lines of 16 */
+			ux_gfx_text(f, 0, 0, al->passwd, strnlen(al->passwd, 16), 0, 16, 1, 1, 0);
+			if (strlen(al->passwd) > 16)
+				ux_gfx_text(f, 0, 16, al->passwd + 16,
+				            strnlen(al->passwd + 16, 16), 0, 16, 1, 1, 0);
+			return 1;
+		}
 		break;
 	}
 	ux_seg7_str(f, 0, 0, buf, 1, 1, -1, ul);
 	return 1;
 }
 
-int alarm_seg7_safe(const char *s)
+int alarm_seg7_ok(const char *s)
 {
-	for (; *s; s++)
-		if (!strchr(ALARM_PW_SET, *s))
-			return 0;
-	return 1;
+	return strlen(s) <= 9 && strspn(s, "0123456789abcdefhijnpqrtuy-") == strlen(s);
 }
