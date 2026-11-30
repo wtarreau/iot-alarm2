@@ -39,10 +39,14 @@ enum { LS_OFF, LS_LOW, LS_SUNRISE, LS_HIGH, LS_FADE };
 enum { SCR_CLOCK, SCR_ALARM, SCR_TZ, SCR_PASSWD };
 
 /* what the glue must do after a call: bits */
-#define AL_SAVE_ALARM 1         /* al->alarm changed: keep it */
-#define AL_SAVE_TZ    2         /* al->tz_hours changed: keep it (the glue
-                                 * applies tz_hours as soon as it changes)
+#define AL_SAVE_ALARM 0x01      /* keep al->alarm (leaving the menu) */
+#define AL_SAVE_TZ    0x02      /* keep the time zone (leaving the menu) */
+#define AL_SET_TZ     0x04      /* the menu changed al->tz_hours: the time
+                                 * zone becomes that plain offset now
                                  */
+#define AL_LOAD_TZ    0x08      /* read the time zone setting again */
+#define AL_LOAD_ALL   0x10      /* read every setting again */
+#define AL_LOAD_ALARM 0x20      /* read the alarm setting again */
 
 struct alarm {
 	/* settings (alarm_init()'s defaults, then the glue's) */
@@ -53,7 +57,9 @@ struct alarm {
 	                         * the ones of the hour kept: -h*60+m (h 1-9),
 	                         * hour 0 as -10 (-600: 0:00 off)
 	                         */
-	int tz_hours;           /* -12..14 */
+	int tz_hours;           /* hours east of UTC now, -12..14: the glue
+	                         * sets it at each tick
+	                         */
 	const char *passwd;     /* shown by the password screen, or NULL */
 
 	/* state */
@@ -79,12 +85,14 @@ int alarm_m(const struct alarm *al);
  */
 void alarm_light_set(struct alarm *al, int state, unsigned long now);
 
-/* button btn (1 or 2) gave event ev at now; returns AL_SAVE_* bits */
+/* button btn (1 or 2) gave event ev at now; returns AL_* bits */
 int alarm_button(struct alarm *al, int btn, enum ux_deb_event ev, unsigned long now);
 
 /* the local time is wd (1-7, Sunday 1) h:m:s at now (ms), wd 0 when the
  * clock is not set yet; starts the sunrise at the alarm's time, leaves
- * the setting screens after a while. Returns AL_SAVE_* bits.
+ * the setting screens after a while, and on the clock screen asks for
+ * the time zone at each second, every setting at second 0. Returns AL_*
+ * bits.
  */
 int alarm_tick(struct alarm *al, int wd, int h, int m, int s, unsigned long now);
 

@@ -7,7 +7,8 @@
  *     (long), never both
  *   - "stop" after holding button 1 on the time zone screen only redraws
  *     (appli.lua added one more hour)
- *   - the alarm time is saved (appli.lua lost it at each restart)
+ *   - the alarm time is saved (appli.lua lost it at each restart), and
+ *     the settings are read again while the clock runs
  *   - the time zone screen's short press shows the telnet password, the
  *     next one goes back to the clock; settings screens time out
  *   - the clock's colon blinks every second
@@ -176,8 +177,10 @@ int alarm_button(struct alarm *al, int btn, enum ux_deb_event ev, unsigned long 
 		if (btn == 1)
 			clock_b1(al, ev, now);
 		else if (ev == UX_DEB_RELEASE) {
+			/* as saved now, a change over telnet included */
 			al->digit = 1;
 			set_screen(al, SCR_ALARM);
+			r = AL_LOAD_ALARM;
 		} else if (ev == UX_DEB_LONG)
 			set_screen(al, SCR_TZ);
 		break;
@@ -193,10 +196,9 @@ int alarm_button(struct alarm *al, int btn, enum ux_deb_event ev, unsigned long 
 		if (btn == 1) {
 			if (++al->tz_hours > 14)
 				al->tz_hours = -12;
-			/* the glue applies it at once, like appli.lua;
-			 * saved when leaving
-			 */
+			/* applied at once, saved when leaving */
 			al->changed |= AL_SAVE_TZ;
+			r = AL_SET_TZ;
 		} else if (ev == UX_DEB_RELEASE)
 			set_screen(al, SCR_PASSWD);
 		else if (ev == UX_DEB_LONG)
@@ -214,10 +216,15 @@ int alarm_button(struct alarm *al, int btn, enum ux_deb_event ev, unsigned long 
 int alarm_tick(struct alarm *al, int wd, int h, int m, int s, unsigned long now)
 {
 	unsigned long idle = now - al->last_ev;
+	int r = 0;
 
-	if (wd != al->wd || h != al->h || m != al->m || (s ^ al->s) & 1)
-		if (al->screen == SCR_CLOCK)
-			al->dirty = 1;
+	if (s != al->s && al->screen == SCR_CLOCK) {
+		al->dirty = 1;
+		/* what a telnet session may have changed: settings while
+		 * on the clock only, menus' edits must stay
+		 */
+		r = s == 0 ? AL_LOAD_ALL : AL_LOAD_TZ;
+	}
 	al->wd = wd;
 	al->h = h;
 	al->m = m;
@@ -229,11 +236,10 @@ int alarm_tick(struct alarm *al, int wd, int h, int m, int s, unsigned long now)
 		al->fired = 1;
 	} else
 		al->fired = 0;
-	if (al->screen == SCR_PASSWD && idle >= PASSWD_TIMEOUT_MS)
-		return leave(al);
-	if (al->screen != SCR_CLOCK && idle >= MENU_TIMEOUT_MS)
-		return leave(al);
-	return 0;
+	if ((al->screen == SCR_PASSWD && idle >= PASSWD_TIMEOUT_MS) ||
+	    (al->screen != SCR_CLOCK && idle >= MENU_TIMEOUT_MS))
+		r |= leave(al);
+	return r;
 }
 
 int alarm_draw(struct alarm *al, struct ux_fb *f, int force)

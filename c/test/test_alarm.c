@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 /*
  * Host test of the alarm clock's logic (../main/alarm.c): button
- * sequences, the sunrise curve, the alarm firing, timeouts, and each
+ * sequences, the sunrise curve, the alarm firing, timeouts, the settings
+ * asked again, and each
  * screen drawn to a PNG file (128x32, as the OLED shows it).
  *
  *   make -C c/test        # builds and runs, writes the screens to c/test/out/
@@ -135,8 +136,8 @@ static void test_alarm_edit(void)
 	int r;
 
 	alarm_init(&al);
-	click(&al, 2, t);
-	CHECK(al.screen == SCR_ALARM && al.digit == 1, "alarm screen");
+	r = click(&al, 2, t);
+	CHECK(al.screen == SCR_ALARM && al.digit == 1 && r == AL_LOAD_ALARM, "alarm screen %d", r);
 	png(&al, "alarm-off");
 
 	/* tens of hours from "off" (-10): 0, 10, 20, then off again */
@@ -217,6 +218,28 @@ static void test_fire(void)
 	CHECK(al.light == LS_OFF, "off");
 }
 
+/* the settings read again, the screen's updates */
+static void test_reload(void)
+{
+	struct alarm al;
+	int r;
+
+	alarm_init(&al);
+	alarm_tick(&al, 2, 7, 29, 58, 1000);
+	al.dirty = 0;
+	r = alarm_tick(&al, 2, 7, 29, 59, 2000);
+	CHECK(r == AL_LOAD_TZ && al.dirty, "next second: tz, redraw %d %d", r, al.dirty);
+	r = alarm_tick(&al, 2, 7, 29, 59, 2100);
+	CHECK(r == 0, "same second %d", r);
+	al.dirty = 0;
+	r = alarm_tick(&al, 2, 7, 30, 0, 3000);
+	CHECK(r == AL_LOAD_ALL && al.dirty, "second 0: all, redraw %d %d", r, al.dirty);
+	hold(&al, 2, 0, 3100);
+	r = alarm_tick(&al, 2, 7, 30, 1, 5000);
+	r |= alarm_tick(&al, 2, 7, 31, 0, 60000);
+	CHECK(al.screen == SCR_TZ && r == 0, "none in a menu %d", r);
+}
+
 static void test_tz_passwd(void)
 {
 	struct alarm al;
@@ -234,8 +257,8 @@ static void test_tz_passwd(void)
 	hold(&al, 2, 0, t);
 	CHECK(al.screen == SCR_TZ, "tz screen %d", al.screen);
 	png(&al, "tz-1");
-	click(&al, 1, t);
-	CHECK(al.tz_hours == 2, "tz %d", al.tz_hours);
+	r = click(&al, 1, t);
+	CHECK(al.tz_hours == 2 && r == AL_SET_TZ, "tz %d %d", al.tz_hours, r);
 	hold(&al, 1, 2, t);     /* long, 2 repeats; press and stop add nothing */
 	CHECK(al.tz_hours == 5, "tz %d", al.tz_hours);
 	al.tz_hours = 14;
@@ -275,6 +298,7 @@ int main(void)
 	test_light();
 	test_alarm_edit();
 	test_fire();
+	test_reload();
 	test_tz_passwd();
 	printf("%d checks, %d failed\n", checks, fails);
 	return !!fails;
