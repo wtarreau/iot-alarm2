@@ -6,12 +6,13 @@
  * and the local time of day, and applies what it asks: the lamp's level
  * and a redraw of the screen into a framebuffer of espux_gfx.h.
  *
- * Buttons: events of espux_debounce.h (press, release = short press,
- * long, repeat, stop = release after long).
+ * Buttons: events of espux_debounce.h, used as esh's "button" reports
+ * them: release = short (a short press, at its release), long (held
+ * 1 s), repeat (every 200 ms after); press and stop are ignored.
  *
  *   screen    button 1                      button 2
  *   --------  ----------------------------  -----------------------------
- *   clock     press: lamp off/faint/next    short: alarm setting
+ *   clock     short: lamp off/faint/next    short: alarm setting
  *             long: sunrise / next state    long: time zone setting
  *   alarm     +1 on the underlined digit    short: next digit (<-)
  *             (hold to repeat)              long: save, back to clock

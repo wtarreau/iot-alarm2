@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: MIT */
 /*
  * iot-alarm - the alarm clock's logic, see alarm.h. Follows appli.lua,
- * with these differences:
+ * with these differences (esh/alarm's too):
+ *   - button 1's repeat does nothing on the clock (appli.lua stepped the
+ *     lamp), and its press counts at the release (short) or after 1 s
+ *     (long), never both
  *   - "stop" after holding button 1 on the time zone screen only redraws
  *     (appli.lua added one more hour)
  *   - the ramp down uses stop_ms (appli.lua defined LIGHT_STOP_TIME but
@@ -115,7 +118,7 @@ static void clock_b1(struct alarm *al, enum ux_deb_event ev, unsigned long now)
 {
 	int st = al->light;
 
-	if (ev == UX_DEB_PRESS || ev == UX_DEB_REPEAT) {
+	if (ev == UX_DEB_RELEASE) {
 		/* off/faint, or the next sunrise state */
 		if (st == LS_IDLE)
 			st = LS_FAINT;
@@ -138,12 +141,10 @@ static void clock_b1(struct alarm *al, enum ux_deb_event ev, unsigned long now)
 	alarm_light_set(al, st, now);
 }
 
-static void alarm_b1(struct alarm *al, enum ux_deb_event ev)
+static void alarm_b1(struct alarm *al)
 {
 	int ah = alarm_h(al), am = alarm_m(al);
 
-	if (ev != UX_DEB_PRESS && ev != UX_DEB_LONG && ev != UX_DEB_REPEAT)
-		return;
 	switch (al->digit) {
 	case 1:         /* tens of hours; negative: off */
 		if (ah == -10)
@@ -181,6 +182,9 @@ int alarm_button(struct alarm *al, int btn, enum ux_deb_event ev, unsigned long 
 {
 	int r = 0;
 
+	/* esh's events only: short (at the release), long, repeat */
+	if (ev != UX_DEB_RELEASE && ev != UX_DEB_LONG && ev != UX_DEB_REPEAT)
+		return 0;
 	al->last_ev = now;
 	switch (al->screen) {
 	case SCR_CLOCK:
@@ -194,7 +198,7 @@ int alarm_button(struct alarm *al, int btn, enum ux_deb_event ev, unsigned long 
 		break;
 	case SCR_ALARM:
 		if (btn == 1)
-			alarm_b1(al, ev);
+			alarm_b1(al);
 		else if (ev == UX_DEB_RELEASE)
 			al->digit = al->digit <= 1 ? 5 : al->digit == 4 ? 2 : al->digit - 1;
 		else if (ev == UX_DEB_LONG)
@@ -202,14 +206,12 @@ int alarm_button(struct alarm *al, int btn, enum ux_deb_event ev, unsigned long 
 		break;
 	case SCR_TZ:
 		if (btn == 1) {
-			if (ev == UX_DEB_PRESS || ev == UX_DEB_LONG || ev == UX_DEB_REPEAT) {
-				if (++al->tz_hours > 14)
-					al->tz_hours = -12;
-				/* the glue applies it at once, like
-				 * appli.lua; saved when leaving
-				 */
-				al->changed |= AL_SAVE_TZ;
-			}
+			if (++al->tz_hours > 14)
+				al->tz_hours = -12;
+			/* the glue applies it at once, like appli.lua;
+			 * saved when leaving
+			 */
+			al->changed |= AL_SAVE_TZ;
 		} else if (ev == UX_DEB_RELEASE)
 			set_screen(al, SCR_PASSWD);
 		else if (ev == UX_DEB_LONG)

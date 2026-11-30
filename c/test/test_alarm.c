@@ -44,7 +44,7 @@ static void png(struct alarm *al, const char *name)
 		close(fd);
 }
 
-/* a short press: press then release */
+/* a short press: press then release (esh's "short") */
 static int click(struct alarm *al, int btn, unsigned long t)
 {
 	return alarm_button(al, btn, UX_DEB_PRESS, t) |
@@ -74,12 +74,14 @@ static void test_light(void)
 	click(&al, 1, t + 500);
 	CHECK(al.light == LS_IDLE, "off again %d", al.light);
 
-	/* long press from idle: press -> faint, long -> sunrise */
+	/* long press from idle: the press alone does nothing, long -> sunrise */
 	t = 10000;
 	alarm_button(&al, 1, UX_DEB_PRESS, t);
+	CHECK(al.light == LS_IDLE, "press alone %d", al.light);
 	alarm_button(&al, 1, UX_DEB_LONG, t + 1000);
-	alarm_button(&al, 1, UX_DEB_STOP, t + 1100);
-	CHECK(al.light == LS_FULL_START, "sunrise %d", al.light);
+	alarm_button(&al, 1, UX_DEB_REPEAT, t + 1200);
+	alarm_button(&al, 1, UX_DEB_STOP, t + 1300);
+	CHECK(al.light == LS_FULL_START, "sunrise, repeat ignored %d", al.light);
 	t += 1000;
 	CHECK(alarm_level(&al, t + 15000) == 511, "half way %d", alarm_level(&al, t + 15000));
 	CHECK(alarm_level(&al, t + 30000) == 1023 && al.light == LS_FULL, "full");
@@ -109,45 +111,45 @@ static void test_alarm_edit(void)
 	png(&al, "alarm-off");
 
 	/* tens of hours from "off" (-10): 0, 10, 20, then off again */
-	alarm_button(&al, 1, UX_DEB_PRESS, t);
+	click(&al, 1, t);
 	CHECK(alarm_h(&al) == 0, "h %d", alarm_h(&al));
-	alarm_button(&al, 1, UX_DEB_PRESS, t);
-	alarm_button(&al, 1, UX_DEB_PRESS, t);
+	click(&al, 1, t);
+	click(&al, 1, t);
 	CHECK(alarm_h(&al) == 20, "h %d", alarm_h(&al));
-	alarm_button(&al, 1, UX_DEB_PRESS, t);
+	click(&al, 1, t);
 	CHECK(alarm_h(&al) == -10, "h %d", alarm_h(&al));
-	alarm_button(&al, 1, UX_DEB_PRESS, t);  /* 00:00 */
+	click(&al, 1, t);       /* 00:00 */
 
 	/* digits right to left: 5, 4, 2, 1 */
 	click(&al, 2, t);
 	CHECK(al.digit == 5, "digit %d", al.digit);
 	click(&al, 2, t);
 	CHECK(al.digit == 4, "digit %d", al.digit);
-	alarm_button(&al, 1, UX_DEB_PRESS, t);  /* 3 x 10 min */
-	alarm_button(&al, 1, UX_DEB_PRESS, t);
-	alarm_button(&al, 1, UX_DEB_PRESS, t);
+	click(&al, 1, t);       /* 3 x 10 min */
+	click(&al, 1, t);
+	click(&al, 1, t);
 	click(&al, 2, t);
 	CHECK(al.digit == 2, "digit %d", al.digit);
-	hold(&al, 2 - 1, 5, t);                 /* button 1 held: +1 +1 and 5 repeats */
+	hold(&al, 1, 6, t);     /* long and 6 repeats: +7 */
 	CHECK(alarm_h(&al) == 7 && alarm_m(&al) == 30, "07:30 %d:%d", alarm_h(&al), alarm_m(&al));
 	png(&al, "alarm-0730");
 
 	/* 15 then 25 > 23: off with the ones digit kept, shown "-5" */
 	al.alarm = 5 * 60 + 30;
 	al.digit = 1;
-	alarm_button(&al, 1, UX_DEB_PRESS, t);
-	alarm_button(&al, 1, UX_DEB_PRESS, t);
+	click(&al, 1, t);
+	click(&al, 1, t);
 	CHECK(alarm_h(&al) == -5 && alarm_m(&al) == 30, "off %d:%d", alarm_h(&al), alarm_m(&al));
 	png(&al, "alarm-off-0530");
-	alarm_button(&al, 1, UX_DEB_PRESS, t);
+	click(&al, 1, t);
 	CHECK(alarm_h(&al) == 5, "on again %d", alarm_h(&al));
 
 	/* ones of hours while off: -5 -> -6 ... -9 -> -10 -> -1 */
 	al.alarm = -9 * 60;
 	al.digit = 2;
-	alarm_button(&al, 1, UX_DEB_PRESS, t);
+	click(&al, 1, t);
 	CHECK(alarm_h(&al) == -10, "%d", alarm_h(&al));
-	alarm_button(&al, 1, UX_DEB_PRESS, t);
+	click(&al, 1, t);
 	CHECK(alarm_h(&al) == -1, "%d", alarm_h(&al));
 
 	al.alarm = 7 * 60 + 30;
@@ -166,7 +168,6 @@ static void test_fire(void)
 	alarm_tick(&al, 2, 7, 30, 0, 2000);
 	CHECK(al.light == LS_FULL_START, "fired %d", al.light);
 	/* switched off at once: not started again in the same 2 s */
-	click(&al, 1, 2100);    /* FULL_START -> FULL */
 	alarm_light_set(&al, LS_IDLE, 2200);
 	alarm_tick(&al, 2, 7, 30, 1, 3000);
 	CHECK(al.light == LS_IDLE, "not again %d", al.light);
@@ -200,8 +201,8 @@ static void test_tz_passwd(void)
 	png(&al, "tz-1");
 	click(&al, 1, t);
 	CHECK(al.tz_hours == 2, "tz %d", al.tz_hours);
-	hold(&al, 1, 2, t);     /* press, long, 2 repeats; stop adds nothing */
-	CHECK(al.tz_hours == 6, "tz %d", al.tz_hours);
+	hold(&al, 1, 2, t);     /* long, 2 repeats; press and stop add nothing */
+	CHECK(al.tz_hours == 5, "tz %d", al.tz_hours);
 	al.tz_hours = 14;
 	click(&al, 1, t);
 	CHECK(al.tz_hours == -12, "wraps %d", al.tz_hours);
@@ -224,8 +225,8 @@ static void test_tz_passwd(void)
 	r = alarm_tick(&al, 1, 0, 0, 0, 102100 + 30000);
 	CHECK(al.screen == SCR_CLOCK && !r, "timeout %d %d", al.screen, r);
 	click(&al, 2, 200000);
-	alarm_button(&al, 1, UX_DEB_PRESS, 200500);
-	r = alarm_tick(&al, 1, 0, 0, 0, 200500 + 60000);
+	click(&al, 1, 200500);
+	r = alarm_tick(&al, 1, 0, 0, 0, 200600 + 60000);
 	CHECK(al.screen == SCR_CLOCK && r == AL_SAVE_ALARM, "menu timeout saves %d", r);
 
 	CHECK(alarm_seg7_safe("ab3dfh7y") && !alarm_seg7_safe("km9s"), "seg7 safe");
