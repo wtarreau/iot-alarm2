@@ -5,12 +5,19 @@
  * lamp, its OLED and the time, plus three shell commands:
  *
  *   alarm [HH:MM | on | off]     the alarm time (saved)
- *   light [off | faint | sunrise | full | faint-level n]
+ *   light [off | low | sunrise | high | fade]   the lamp, now
  *   tz [POSIX-TZ]                the time zone (saved), e.g.
  *                                CET-1CEST,M3.5.0,M10.5.0/3
  *
- * Settings live in NVS (espux's ux_kv_*, namespace "alarm"), next to the
- * Wi-Fi's and esh's telnet password: no file system is needed.
+ * Settings as esh/alarm keeps them, in kv namespace "alarm" (espux's
+ * ux_kv_*, NVS: no file system needed), each one preset at boot when
+ * missing so that "kv list alarm" shows them all:
+ *   alarm  -600     minutes after midnight, local; < 0: off
+ *   tz     the build's CONFIG_ALARM_TZ, POSIX
+ *   low    50       button 1's level: % or "122us" (at 200 Hz)
+ *   high   100      the sunrise's top, same units
+ *   fade   30000    ms, the sunrise's and the fade out's
+ *   stay   1800000  ms at the top
  *
  * The main task runs the clock after starting esh: buttons polled every
  * 10 ms, the rest every 100 ms, as appli.lua's timers did.
@@ -43,6 +50,62 @@ static uint32_t pal[2] = { 0x000000, 0xffffff };
 static int have_oled;
 
 /* ---- settings ---- */
+
+static const struct { const char *key, *def; } settings[] = {
+	{ "alarm", "-600" },
+	{ "tz",    CONFIG_ALARM_TZ },
+	{ "low",   "50" },
+	{ "high",  "100" },
+	{ "fade",  "30000" },
+	{ "stay",  "1800000" },
+};
+
+/* setting key in v, its default if missing */
+static void get(const char *key, char *v, size_t size)
+{
+	size_t i;
+
+	if (ux_kv_get("alarm", key, v, size) == UX_OK)
+		return;
+	for (i = 0; i < sizeof(settings) / sizeof(*settings); i++)
+		if (!strcmp(settings[i].key, key))
+			snprintf(v, size, "%s", settings[i].def);
+}
+
+/* a duty as "pwm" takes it: "50", "50%" or "122us" at PWM_HZ; def if
+ * it is none
+ */
+static float duty(const char *s, float def)
+{
+	char *unit;
+	long v = strtol(s, &unit, 10);
+
+	if (unit == s || v < 0 || (*unit && strcmp(unit, "%") && strcmp(unit, "us")))
+		return def;
+	if (!strcmp(unit, "us"))
+		v = v * PWM_HZ / 10000;
+	return v > 100 ? 100 : v;
+}
+
+/* a time in ms, def if none */
+static unsigned long ms(const char *s, unsigned long def)
+{
+	char *end;
+	long v = strtol(s, &end, 10);
+
+	return end == s || *end || v < 0 ? def : (unsigned long)v;
+}
+
+/* every setting in kv, so that the user sees what can be set */
+static void preset(void)
+{
+	char v[64];
+	size_t i;
+
+	for (i = 0; i < sizeof(settings) / sizeof(*settings); i++)
+		if (ux_kv_get("alarm", settings[i].key, v, sizeof(v)) != UX_OK)
+			ux_kv_set("alarm", settings[i].key, settings[i].def);
+}
 
 static void save_alarm(void)
 {
@@ -87,12 +150,17 @@ static void load_settings(void)
 {
 	char v[64];
 
-	if (ux_kv_get("alarm", "alarm", v, sizeof(v)) == UX_OK)
-		al.alarm = atoi(v);
-	if (ux_kv_get("alarm", "faint", v, sizeof(v)) == UX_OK)
-		al.faint = atoi(v);
-	if (ux_kv_get("alarm", "tz", v, sizeof(v)) != UX_OK)
-		snprintf(v, sizeof(v), "%s", CONFIG_ALARM_TZ);
+	get("alarm", v, sizeof(v));
+	al.alarm = atoi(v);
+	get("low", v, sizeof(v));
+	al.low = duty(v, 50);
+	get("high", v, sizeof(v));
+	al.high = duty(v, 100);
+	get("fade", v, sizeof(v));
+	al.fade_ms = ms(v, 30000);
+	get("stay", v, sizeof(v));
+	al.stay_ms = ms(v, 1800000);
+	get("tz", v, sizeof(v));
 	set_tz(v, 0);
 }
 
@@ -158,32 +226,21 @@ static int c_alarm(struct esh_ctx *c, int argc, char **argv)
 	return 0;
 }
 
-static const char *const lnames[] = { "off", "faint", "sunrise", "full", "fading" };
+static const char *const lnames[] = { "off", "low", "sunrise", "high", "fade" };
 
 static int c_light(struct esh_ctx *c, int argc, char **argv)
 {
 	unsigned long now = ux_ms();
-	int i, lvl, st;
-	esh_int v;
+	float lvl;
+	int i, st;
 
-	if (argc == 3 && !strcmp(argv[1], "faint-level")) {
-		if (esh_arg_int(c, argv[2], &v))
-			return 1;
-		if (v < 0 || v > 1023) {
-			esh_eprintf(c, "light: faint-level 0 to 1023\n");
-			return 1;
-		}
-		xSemaphoreTake(lock, portMAX_DELAY);
-		al.faint = v;
-		xSemaphoreGive(lock);
-		ux_kv_set("alarm", "faint", argv[2]);
-	} else if (argc == 2) {
+	if (argc == 2) {
 		for (i = 0; i < 5 && strcmp(argv[1], lnames[i]); i++)
 			;
-		if (i == 4 || i == 5)
+		if (i == 5)
 			return esh_usage(c, argv[0]);
 		xSemaphoreTake(lock, portMAX_DELAY);
-		alarm_light_set(&al, i == 3 ? LS_FULL : i, now);
+		alarm_light_set(&al, i, now);
 		xSemaphoreGive(lock);
 	} else if (argc != 1)
 		return esh_usage(c, argv[0]);
@@ -191,8 +248,7 @@ static int c_light(struct esh_ctx *c, int argc, char **argv)
 	lvl = alarm_level(&al, now);
 	st = al.light;
 	xSemaphoreGive(lock);
-	esh_printf(c, "%s, level %d/1023 (%.2f%%), faint-level %d\n",
-	          lnames[st], lvl, alarm_duty(lvl), al.faint);
+	esh_printf(c, "%s, %.2f%%\n", lnames[st], lvl);
 	return 0;
 }
 
@@ -214,7 +270,7 @@ static int c_tz(struct esh_ctx *c, int argc, char **argv)
 
 ESH_CMD_TABLE(alarm_cmds,
 	{ "alarm", c_alarm, "alarm [HH:MM|on|off] - shows or sets the alarm time" },
-	{ "light", c_light, "light [off|faint|sunrise|full|faint-level n] - the lamp" },
+	{ "light", c_light, "light [off|low|sunrise|high|fade] - the lamp, levels from kv alarm" },
 	{ "tz",    c_tz,    "tz [POSIX-TZ] - the clock's time zone, e.g. CET-1CEST,M3.5.0,M10.5.0/3" },
 );
 
@@ -240,7 +296,8 @@ static void clock_loop(void)
 	static struct ux_deb b[2];
 	static const int pins[2] = { CONFIG_ALARM_BTN1, CONFIG_ALARM_BTN2 };
 	unsigned long now, next = 0;
-	int i, r, lvl, last_lvl = -1, wd, h, m, s, scr = -1;
+	int i, r, wd, h, m, s, scr = -1;
+	float lvl, last_lvl = -1;
 	enum ux_deb_event ev;
 	char t[16];
 
@@ -275,7 +332,7 @@ static void clock_loop(void)
 			}
 			r |= alarm_tick(&al, wd, h, m, s, now);
 			lvl = alarm_level(&al, now);
-			if (lvl != last_lvl && ux_pwm(CONFIG_ALARM_PWM, PWM_HZ, alarm_duty(lvl)) == UX_OK)
+			if (lvl != last_lvl && ux_pwm(CONFIG_ALARM_PWM, PWM_HZ, lvl) == UX_OK)
 				last_lvl = lvl;
 		}
 		tz_from_menu();
@@ -310,6 +367,7 @@ void app_main(void)
 
 	if (ux_nvs_init(1) != UX_OK)
 		printf("alarm: NVS cannot be used, settings will not be kept\n");
+	preset();
 	load_settings();
 	passwd_init();
 

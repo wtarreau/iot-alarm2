@@ -12,7 +12,7 @@ run: test_alarm
 	./test_alarm
 
 test_alarm: $(SRC) ../main/alarm.h
-	$(CC) $(CFLAGS) -I../main -I$(ESPUX)/include -o $@ $(SRC)
+	$(CC) $(CFLAGS) -I../main -I$(ESPUX)/include -o $@ $(SRC) -lm
 
 clean:
 	rm -rf test_alarm out

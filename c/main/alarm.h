@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: MIT */
 /*
- * iot-alarm - the alarm clock's logic, ported from iot-alarm's appli.lua.
- * Portable: no ESP header, no task, no pin access. The glue (app.c on the
- * ESP8266, test/test_alarm.c on Unix) feeds it button events, the time
- * and the local time of day, and applies what it asks: the lamp's level
- * and a redraw of the screen into a framebuffer of espux_gfx.h.
+ * iot-alarm - the alarm clock's logic, behaving as esh/alarm (option B,
+ * the one in use), itself ported from iot-alarm's appli.lua. Portable:
+ * no ESP header, no task, no pin access. The glue (app.c on the
+ * ESP8266, test/test_alarm.c on Unix) feeds it button events, the local
+ * time, the settings it asks to read, and applies the lamp's duty and
+ * the screen drawn into a framebuffer of espux_gfx.h.
  *
  * Buttons: events of espux_debounce.h, used as esh's "button" reports
  * them: release = short (a short press, at its release), long (held
@@ -12,7 +13,7 @@
  *
  *   screen    button 1                      button 2
  *   --------  ----------------------------  -----------------------------
- *   clock     short: lamp off/faint/next    short: alarm setting
+ *   clock     short: lamp off/low/next      short: alarm setting
  *             long: sunrise / next state    long: time zone setting
  *   alarm     +1 on the underlined digit    short: next digit (<-)
  *             (hold to repeat)              long: save, back to clock
@@ -29,8 +30,10 @@
 #include "espux_gfx.h"
 #include "espux_debounce.h"
 
-/* light states, as in appli.lua */
-enum { LS_IDLE, LS_FAINT, LS_FULL_START, LS_FULL, LS_FULL_STOP };
+/* lamp states: off, low, sunrise (fading up to high), high (for stay_ms),
+ * fading out (to 0), as esh/alarm's LS
+ */
+enum { LS_OFF, LS_LOW, LS_SUNRISE, LS_HIGH, LS_FADE };
 
 /* screens */
 enum { SCR_CLOCK, SCR_ALARM, SCR_TZ, SCR_PASSWD };
@@ -42,13 +45,13 @@ enum { SCR_CLOCK, SCR_ALARM, SCR_TZ, SCR_PASSWD };
                                  */
 
 struct alarm {
-	/* settings (defaults from alarm_init(), may be changed) */
-	unsigned long full_ms;  /* sunrise ramp up (30 s) */
-	unsigned long stay_ms;  /* then full light (30 min) */
-	unsigned long stop_ms;  /* then ramp down (30 s) */
-	int faint;              /* level of a short press, 0-1023 (160) */
-	int alarm;              /* minutes of the day; hour -10..-1: off,
-	                         * other digits kept (see appli.lua)
+	/* settings (alarm_init()'s defaults, then the glue's) */
+	float low, high;        /* duty %, button 1's level, the top (50, 100) */
+	unsigned long fade_ms;  /* sunrise and fade out (30 s) */
+	unsigned long stay_ms;  /* at the top between them (30 min) */
+	int alarm;              /* minutes after midnight, local; < 0: off,
+	                         * the ones of the hour kept: -h*60+m (h 1-9),
+	                         * hour 0 as -10 (-600: 0:00 off)
 	                         */
 	int tz_hours;           /* -12..14 */
 	const char *passwd;     /* shown by the password screen, or NULL */
@@ -56,6 +59,7 @@ struct alarm {
 	/* state */
 	int light;              /* LS_* */
 	unsigned long light_t;  /* when it changed (ms) */
+	float from;             /* the duty then, where a fade starts */
 	int screen, digit;      /* digit: 1, 2, 4, 5 in "HH:MM" */
 	int dirty;              /* the screen must be drawn again */
 	int changed;            /* AL_SAVE_* pending for when leaving */
@@ -70,7 +74,9 @@ void alarm_init(struct alarm *al);
 int alarm_h(const struct alarm *al);
 int alarm_m(const struct alarm *al);
 
-/* light state changed by hand (the "light" command), at now */
+/* the lamp to state at now (also the "light" command); fades start from
+ * the duty reached
+ */
 void alarm_light_set(struct alarm *al, int state, unsigned long now);
 
 /* button btn (1 or 2) gave event ev at now; returns AL_SAVE_* bits */
@@ -82,11 +88,10 @@ int alarm_button(struct alarm *al, int btn, enum ux_deb_event ev, unsigned long 
  */
 int alarm_tick(struct alarm *al, int wd, int h, int m, int s, unsigned long now);
 
-/* the lamp's level, 0-1023, at now (moves through the sunrise states) */
-int alarm_level(struct alarm *al, unsigned long now);
-
-/* the PWM duty in % for a level, on a quadratic curve as appli.lua */
-float alarm_duty(int level);
+/* the lamp's duty in %, at now (moves through the sunrise states); the
+ * fades go evenly in the square root of the duty, as esh's "pwm fade -q"
+ */
+float alarm_level(struct alarm *al, unsigned long now);
 
 /* the current screen drawn in f (cleared first), when al->dirty or
  * always if force; returns 1 if something was drawn

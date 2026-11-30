@@ -1,19 +1,18 @@
 /* SPDX-License-Identifier: MIT */
 /*
- * iot-alarm - the alarm clock's logic, see alarm.h. Follows appli.lua,
- * with these differences (esh/alarm's too):
+ * iot-alarm - the alarm clock's logic, see alarm.h. Follows esh/alarm,
+ * which differs from appli.lua in these ways:
  *   - button 1's repeat does nothing on the clock (appli.lua stepped the
  *     lamp), and its press counts at the release (short) or after 1 s
  *     (long), never both
  *   - "stop" after holding button 1 on the time zone screen only redraws
  *     (appli.lua added one more hour)
- *   - the ramp down uses stop_ms (appli.lua defined LIGHT_STOP_TIME but
- *     used LIGHT_FULL_TIME; both are 30 s)
  *   - the alarm time is saved (appli.lua lost it at each restart)
  *   - the time zone screen's short press shows the telnet password, the
  *     next one goes back to the clock; settings screens time out
  *   - the clock's colon blinks every second
  */
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include "espux_seg7.h"
@@ -25,10 +24,10 @@
 void alarm_init(struct alarm *al)
 {
 	memset(al, 0, sizeof(*al));
-	al->full_ms = 30000;
+	al->low = 50;
+	al->high = 100;
+	al->fade_ms = 30000;
 	al->stay_ms = 1800000;
-	al->stop_ms = 30000;
-	al->faint = 160;
 	al->alarm = -600;       /* off ("-0:00") */
 	al->digit = 1;
 	al->dirty = 1;
@@ -47,53 +46,53 @@ int alarm_m(const struct alarm *al)
 
 void alarm_light_set(struct alarm *al, int state, unsigned long now)
 {
+	al->from = alarm_level(al, now);
 	al->light = state;
 	al->light_t = now;
 }
 
-/* ms spent in the current light state, 0 when idle */
-static unsigned long light_dur(const struct alarm *al, unsigned long now)
+/* from a to b at k (0-1), evenly in the square root: what the eye sees
+ * of a light grows like it
+ */
+static float fade(float a, float b, unsigned long d, unsigned long ms)
 {
-	return al->light == LS_IDLE ? 0 : now - al->light_t;
+	float k = ms ? (float)d / ms : 1;
+
+	a = sqrtf(a);
+	b = sqrtf(b);
+	a += (b - a) * k;
+	return a * a;
 }
 
-int alarm_level(struct alarm *al, unsigned long now)
+float alarm_level(struct alarm *al, unsigned long now)
 {
-	unsigned long d = light_dur(al, now);
+	unsigned long d = now - al->light_t;
 
-	if (al->light == LS_FULL_START) {
-		if (d < al->full_ms)
-			return (int)((unsigned long long)d * 1023 / al->full_ms);
-		/* the next states count from the end of this one, as if the
-		 * level was asked exactly then (appli.lua counted from the
-		 * call, a 100 ms tick later at most)
-		 */
-		alarm_light_set(al, LS_FULL, al->light_t + al->full_ms);
-		d = light_dur(al, now);
+	/* the next states count from the end of this one, as if the level
+	 * was asked exactly then
+	 */
+	if (al->light == LS_SUNRISE) {
+		if (d < al->fade_ms)
+			return fade(al->from, al->high, d, al->fade_ms);
+		al->light = LS_HIGH;
+		al->light_t += al->fade_ms;
+		d -= al->fade_ms;
 	}
-	if (al->light == LS_FULL) {
+	if (al->light == LS_HIGH) {
 		if (d < al->stay_ms)
-			return 1023;
-		alarm_light_set(al, LS_FULL_STOP, al->light_t + al->stay_ms);
-		d = light_dur(al, now);
+			return al->high;
+		al->light = LS_FADE;
+		al->light_t += al->stay_ms;
+		al->from = al->high;
+		d -= al->stay_ms;
 	}
-	if (al->light == LS_FULL_STOP) {
-		if (d < al->stop_ms)
-			return 1023 - (int)((unsigned long long)d * 1023 / al->stop_ms);
-		alarm_light_set(al, LS_IDLE, now);
+	if (al->light == LS_FADE) {
+		if (d < al->fade_ms)
+			return fade(al->from, 0, d, al->fade_ms);
+		al->light = LS_OFF;
+		al->light_t = now;
 	}
-	if (al->light == LS_FAINT)
-		return al->faint;
-	return 0;
-}
-
-float alarm_duty(int level)
-{
-	if (level < 0)
-		level = 0;
-	if (level > 1023)
-		level = 1023;
-	return (float)level * level / (1023.0f * 1023.0f) * 100.0f;
+	return al->light == LS_LOW ? al->low : 0;
 }
 
 /* ---- screens ---- */
@@ -118,25 +117,11 @@ static void clock_b1(struct alarm *al, enum ux_deb_event ev, unsigned long now)
 {
 	int st = al->light;
 
-	if (ev == UX_DEB_RELEASE) {
-		/* off/faint, or the next sunrise state */
-		if (st == LS_IDLE)
-			st = LS_FAINT;
-		else if (st == LS_FAINT)
-			st = LS_IDLE;
-		else if (st < LS_FULL_STOP)
-			st++;
-		else
-			st = LS_IDLE;
-	} else if (ev == UX_DEB_LONG) {
-		/* sunrise, or the next state */
-		if (st < LS_FULL_START)
-			st = LS_FULL_START;
-		else if (st < LS_FULL_STOP)
-			st++;
-		else
-			st = LS_IDLE;
-	} else
+	if (ev == UX_DEB_RELEASE)       /* off/low, or the next stage */
+		st = st == LS_OFF ? LS_LOW : st == LS_LOW || st == LS_FADE ? LS_OFF : st + 1;
+	else if (ev == UX_DEB_LONG)     /* sunrise, or the next stage */
+		st = st < LS_SUNRISE ? LS_SUNRISE : st < LS_FADE ? st + 1 : LS_OFF;
+	else
 		return;
 	alarm_light_set(al, st, now);
 }
@@ -237,10 +222,10 @@ int alarm_tick(struct alarm *al, int wd, int h, int m, int s, unsigned long now)
 	al->h = h;
 	al->m = m;
 	al->s = s;
-	/* appli.lua: only from idle, during the first 2 s of the minute */
+	/* appli.lua: only from off, during the first 2 s of the minute */
 	if (wd && h == alarm_h(al) && m == alarm_m(al) && s < 2) {
-		if (!al->fired && al->light == LS_IDLE)
-			alarm_light_set(al, LS_FULL_START, now);
+		if (!al->fired && al->light == LS_OFF)
+			alarm_light_set(al, LS_SUNRISE, now);
 		al->fired = 1;
 	} else
 		al->fired = 0;

@@ -62,41 +62,70 @@ static int hold(struct alarm *al, int btn, int n, unsigned long t)
 	return r | alarm_button(al, btn, UX_DEB_STOP, t + 1300 + 200 * n);
 }
 
+static int near(float a, float b)
+{
+	return a - b < 0.01f && b - a < 0.01f;
+}
+
 static void test_light(void)
 {
 	struct alarm al;
 	unsigned long t = 1000;
 
 	alarm_init(&al);
-	CHECK(alarm_level(&al, t) == 0, "idle");
+	CHECK(alarm_level(&al, t) == 0, "off");
 	click(&al, 1, t);
-	CHECK(al.light == LS_FAINT && alarm_level(&al, t) == 160, "faint %d", al.light);
+	CHECK(al.light == LS_LOW && alarm_level(&al, t) == 50, "low %d", al.light);
+	al.low = 30;    /* changed in kv: applied at once */
+	CHECK(alarm_level(&al, t) == 30, "low changed");
 	click(&al, 1, t + 500);
-	CHECK(al.light == LS_IDLE, "off again %d", al.light);
+	CHECK(al.light == LS_OFF, "off again %d", al.light);
 
-	/* long press from idle: the press alone does nothing, long -> sunrise */
+	/* long press from off: the press alone does nothing, long -> sunrise */
 	t = 10000;
 	alarm_button(&al, 1, UX_DEB_PRESS, t);
-	CHECK(al.light == LS_IDLE, "press alone %d", al.light);
+	CHECK(al.light == LS_OFF, "press alone %d", al.light);
 	alarm_button(&al, 1, UX_DEB_LONG, t + 1000);
 	alarm_button(&al, 1, UX_DEB_REPEAT, t + 1200);
 	alarm_button(&al, 1, UX_DEB_STOP, t + 1300);
-	CHECK(al.light == LS_FULL_START, "sunrise, repeat ignored %d", al.light);
+	CHECK(al.light == LS_SUNRISE, "sunrise, repeat ignored %d", al.light);
 	t += 1000;
-	CHECK(alarm_level(&al, t + 15000) == 511, "half way %d", alarm_level(&al, t + 15000));
-	CHECK(alarm_level(&al, t + 30000) == 1023 && al.light == LS_FULL, "full");
-	CHECK(alarm_level(&al, t + 30000 + 1799999) == 1023, "still full");
-	CHECK(alarm_level(&al, t + 30000 + 1800000 + 15000) == 512, "ramp down %d",
+	/* evenly in the square root: half way, a quarter of the duty */
+	CHECK(near(alarm_level(&al, t + 15000), 25), "half way %f", alarm_level(&al, t + 15000));
+	CHECK(alarm_level(&al, t + 30000) == 100 && al.light == LS_HIGH, "high");
+	CHECK(alarm_level(&al, t + 30000 + 1799999) == 100, "still high");
+	CHECK(near(alarm_level(&al, t + 30000 + 1800000 + 15000), 25), "fade out %f",
 	      alarm_level(&al, t + 30000 + 1800000 + 15000));
-	CHECK(alarm_level(&al, t + 30000 + 1800000 + 30000) == 0 && al.light == LS_IDLE, "done");
+	CHECK(alarm_level(&al, t + 30000 + 1800000 + 30000) == 0 && al.light == LS_OFF, "done");
 
 	/* a level asked late jumps straight through the states */
-	alarm_light_set(&al, LS_FULL_START, 0);
-	CHECK(alarm_level(&al, 3600000) == 0 && al.light == LS_IDLE, "late %d", al.light);
+	alarm_light_set(&al, LS_SUNRISE, 0);
+	CHECK(alarm_level(&al, 3600000) == 0 && al.light == LS_OFF, "late %d", al.light);
 
-	/* quadratic duty */
-	CHECK(alarm_duty(0) == 0 && alarm_duty(1023) == 100, "duty ends");
-	CHECK(alarm_duty(160) > 2.4 && alarm_duty(160) < 2.5, "faint duty %f", alarm_duty(160));
+	/* from low, the sunrise starts at low's level; button 1 then steps
+	 * through the stages: high, fading out from it, off
+	 */
+	al.low = 49;
+	t = 4000000;
+	click(&al, 1, t);
+	hold(&al, 1, 0, t + 1000);
+	CHECK(al.light == LS_SUNRISE && near(alarm_level(&al, t + 2000), 49), "from low %f",
+	      alarm_level(&al, t + 2000));
+	CHECK(near(alarm_level(&al, t + 2000 + 15000), 72.25), "half from low %f",
+	      alarm_level(&al, t + 2000 + 15000));
+	click(&al, 1, t + 20000);
+	CHECK(al.light == LS_HIGH && alarm_level(&al, t + 20200) == 100, "cut to high");
+	click(&al, 1, t + 30000);
+	CHECK(al.light == LS_FADE && alarm_level(&al, t + 31000) < 100, "fading");
+	click(&al, 1, t + 40000);
+	CHECK(al.light == LS_OFF && alarm_level(&al, t + 40100) == 0, "cut off");
+
+	/* the settings' times */
+	al.fade_ms = 1000;
+	al.stay_ms = 2000;
+	alarm_light_set(&al, LS_SUNRISE, 0);
+	CHECK(alarm_level(&al, 1000) == 100 && alarm_level(&al, 2999) == 100, "short stay");
+	CHECK(alarm_level(&al, 3500) < 100 && alarm_level(&al, 4000) == 0, "short fade");
 }
 
 static void test_alarm_edit(void)
@@ -144,7 +173,7 @@ static void test_alarm_edit(void)
 	click(&al, 1, t);
 	CHECK(alarm_h(&al) == 5, "on again %d", alarm_h(&al));
 
-	/* ones of hours while off: -5 -> -6 ... -9 -> -10 -> -1 */
+	/* ones of hours while off: -9 -> -10 -> -1 */
 	al.alarm = -9 * 60;
 	al.digit = 2;
 	click(&al, 1, t);
@@ -154,7 +183,7 @@ static void test_alarm_edit(void)
 
 	al.alarm = 7 * 60 + 30;
 	r = hold(&al, 2, 0, t);
-	CHECK(al.screen == SCR_CLOCK && (r & AL_SAVE_ALARM), "saved, back %d %d", al.screen, r);
+	CHECK(al.screen == SCR_CLOCK && r == AL_SAVE_ALARM, "saved, back %d %d", al.screen, r);
 }
 
 static void test_fire(void)
@@ -164,22 +193,28 @@ static void test_fire(void)
 	alarm_init(&al);
 	al.alarm = 7 * 60 + 30;
 	alarm_tick(&al, 2, 7, 29, 59, 1000);
-	CHECK(al.light == LS_IDLE, "not yet");
+	CHECK(al.light == LS_OFF, "not yet");
 	alarm_tick(&al, 2, 7, 30, 0, 2000);
-	CHECK(al.light == LS_FULL_START, "fired %d", al.light);
+	CHECK(al.light == LS_SUNRISE, "fired %d", al.light);
 	/* switched off at once: not started again in the same 2 s */
-	alarm_light_set(&al, LS_IDLE, 2200);
+	alarm_light_set(&al, LS_OFF, 2200);
 	alarm_tick(&al, 2, 7, 30, 1, 3000);
-	CHECK(al.light == LS_IDLE, "not again %d", al.light);
+	CHECK(al.light == LS_OFF, "not again %d", al.light);
+	/* nor while lit: the low light stays */
+	alarm_light_set(&al, LS_LOW, 4000);
+	alarm_tick(&al, 2, 7, 31, 0, 4100);
+	alarm_tick(&al, 3, 7, 30, 0, 4200);
+	CHECK(al.light == LS_LOW, "lit %d", al.light);
+	alarm_light_set(&al, LS_OFF, 4300);
 	/* nor before the clock is set */
 	al.alarm = 0;
 	alarm_tick(&al, 0, 0, 0, 0, 5000);
-	CHECK(al.light == LS_IDLE, "no clock");
+	CHECK(al.light == LS_OFF, "no clock");
 	/* off: never */
 	al.alarm = -10 * 60;
 	for (int h = 0; h < 24; h++)
 		alarm_tick(&al, 1, h, 0, 0, 6000 + h);
-	CHECK(al.light == LS_IDLE, "off");
+	CHECK(al.light == LS_OFF, "off");
 }
 
 static void test_tz_passwd(void)
@@ -208,7 +243,7 @@ static void test_tz_passwd(void)
 	CHECK(al.tz_hours == -12, "wraps %d", al.tz_hours);
 	png(&al, "tz-minus12");
 
-	/* the new menu: short -> password, short -> clock */
+	/* short -> password, short -> clock */
 	r = click(&al, 2, t);
 	CHECK(al.screen == SCR_PASSWD && !r, "password %d %d", al.screen, r);
 	png(&al, "passwd");
