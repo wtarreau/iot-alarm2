@@ -30,9 +30,11 @@ c/   option A: C on espux + esh embedded. Fallback. Host tests
      applies. Only command: light. Uses ux_deb + ux_pin_latch like esh.
      When B's behavior changes, change A too (or note the divergence).
 esh/  option B, the one in use:
-     alarm      the clock (sourced), ~5 kB, esh limit 8 kB on 8266
-     autorun    ". alarm" then "exec main" (exec = tail call, saves a
-                nesting level; keep it)
+     alarm      the clock, an esh program ("#!esh", esh ba8c098): its
+                functions, then the settings, then the loop inlined at
+                its end. ~5 kB, esh limit 8 kB on 8266
+     autorun    "exec alarm" (the program in place of autorun, at its
+                level: "alarm" alone costs one more; keep it)
      debug      ". debug": held (press durations, reads `button` state,
                 safe while clock runs), events (button wait; stop clock)
      test/build-esh.sh  Unix esh, 32-bit (-m32 -Os), 8266 limits, source
@@ -58,20 +60,22 @@ esh/  option B, the one in use:
   x86-32 slightly overestimates the board (old idle clock: 6225 on
   Unix yet ran on the board).
 - Hence the loop design: handlers never call lset/load/draw. They set
-  flags; main's loop acts at its own level:
+  flags; the loop at the program's end acts at its own level:
     NL   lamp state to apply (-1 none) -> lset
     LD   full settings reload (at each new local minute, even when the
-         loop missed its second 0; when main starts on the clock; back
+         loop missed its second 0; when the program starts; back
          to the clock from a menu) -> load
     LZ   tz-only reload (every other second) -> kv get alarm tz TZ
     DIRTY 1 full redraw, 2 colon cell only
   btn is one flat function (button logic inlined), leave includes the
   save, draw pads numbers by hand (no $(printf)). Worst path ~5.6 kB.
   Keep new code flat; add a stack.sh case for any new path. With esh
-  89a34f8 the worst path is 5724 (was 5570).
-- $(..), function calls, source all cost a level. "exec main" from
-  autorun saves one. Typing "main" at the prompt costs one more level
-  than autorun: restart with "exec main".
+  89a34f8 the worst path is 5724 (was 5570). With the loop inlined
+  rather than in main() (esh e2873d5), 5416.
+- $(..), function calls, source, programs all cost a level. "exec
+  alarm" (autorun, or "exec alarm &" from telnet) runs it at the level
+  of the shell's line; "alarm" or "alarm &" costs one more (~900 bytes:
+  6340, over the 6144 budget on the 8266).
 - esh language traps: no eval. (( )) is integer only (compare strings
   with [ ]). "x:=expr", "x+=n", "x++" are arithmetic COMMANDS, not
   assignments: "A=1 B:=2" fails; write "A=1; B:=2". $(..) runs in the
@@ -120,9 +124,10 @@ else "alarm: telnet password X, waiting for Wi-Fi" and the first line
 once `ip` succeeds, checked right AFTER tick: LD/LZ mark the new
 second only there (before b023b91 the check sat at the loop top, where
 they are always cleared, and never fired). Tests stub `ip` ($WIFI).
-main checks once: button add 12,13 (idempotent; works even if esh's
-ESH_BUTTONS setting is empty), else one message, return. `oled`: only
-status 127 (no command in the firmware) returns; a panel not answering
+The program checks once, before its loop: button add 12,13 (idempotent;
+works even if esh's ESH_BUTTONS setting is empty), else one message,
+exit 1 (from autorun, the console then shows its prompt). `oled`: only
+status 127 (no command in the firmware) exits; a panel not answering
 (status 1) warns, runs without it (NOL=1) and is probed again at each
 minute (d2ae7af): a missed probe at power-up must not cost the alarm.
 
@@ -148,11 +153,15 @@ Long-run review (2026-12-19), what was checked and what to keep:
     telnet client held the only session until restart), esh 14a2ef6 (a
     lost connection stops what its session runs, as ^C).
   - From telnet (esh a3f0fac): "ps" shows the console's shell running
-    main, "kill 0" stops it. Restart it detached from the session with
-    "at +1s '. alarm; exec main'" (the job shell has its own functions:
-    main must be loaded there; jobs start in /. "jobs" shows it,
-    "cancel n" stops it; it blocks other at/every jobs while it runs). A "main" typed in the
-    telnet session itself stops when the connection goes.
+    the program, "kill 0" stops it. Restart it detached from the
+    session with "exec alarm &" (esh e2873d5): a shell of its own in a
+    task of its own, input and output closed, "ps" shows it as "bg",
+    "kill n" stops it, at most 2 such jobs on the 8266. It survives the
+    telnet session, keeps the at/every jobs shell free, and lets an
+    update be "kill n; http recv URL alarm; exec alarm &". (Before:
+    "at +1s '. alarm; exec main'", which held the jobs shell.) An
+    "alarm" typed in the telnet session itself stops when the
+    connection goes.
 
 == kv namespace "alarm" (../README lists them) ==
 All preset at boot when missing: every key in use must show in

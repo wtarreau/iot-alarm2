@@ -9,8 +9,12 @@ set -e
 cd "$(dirname "$0")"
 ESH=${ESH:-esh}
 rm -rf out; mkdir out
-# NC counts the full redraws
-sed -e 's/\bMS\b/NOW/g' -e 's/disp clear/disp clear; NC+=1/' ../alarm > out/alarm
+# NC counts the full redraws. The clock at the end of the program runs
+# as main(), called again for each step of the test, the state kept
+sed -e 's/\bMS\b/NOW/g' -e 's/disp clear/disp clear; NC+=1/' \
+    -e '/^# ---- the clock/a main() {' -e '/^# ---- the clock/,$s/exit 1;/return 1;/' \
+    ../alarm > out/alarm
+echo '}' >> out/alarm
 cat > out/stubs <<'EOF'
 NOW=0 T0=$((5*3600+44*60+58)) NC=0
 # button wait: 100 ms pass; the next event of Q ("ms:pin:event ...") if
@@ -159,8 +163,7 @@ check "LS==1 && D==5000 && LOW==50" "low set to 30: still 50 % until the minute 
 END=$(at 06:46:00.5); main
 check "LOW==30 && LS==1 && D==3000" "low read at 06:46:00, applied while lit"
 kv set alarm low 122us; Q="$(at 06:46:00.7):12:short"; END=$(at 06:46:01); main
-[ "$LOW" = 122us ] && ok=1 || ok=0
-check "ok && LS==0 && D==0" "low read as main starts again ($LOW), off"
+check "LS==0 && D==0" "off"
 # the alarm at 06:47:00 local comes 122 s after the start
 END=$(at 06:46:59.9); main
 check "LS==0" "idle at 06:46:59"
@@ -214,19 +217,22 @@ Q="$(at 06:52:03.5):12:short $(at 06:52:08):12:short"; END=$(at 06:52:08.3); mai
 check "LS==0 && D==0 && PMS==0" "button 1 in the fade out: off at once, fade cancelled"
 # button 2 held out of the alarm menu: its repeats redraw nothing (one
 # redraw to open the menu, one to leave), button 1 held on the clock
-# neither (one for its long press); main redraws once as it starts
+# neither (one for its long press)
 NC=0; Q="$(at 06:52:08.5):13:short $(at 06:52:08.7):13:long $(at 06:52:08.9):13:repeat $(at 06:52:09.1):13:repeat $(at 06:52:09.3):13:repeat"
 Q="$Q $(at 06:52:09.7):12:long $(at 06:52:09.9):12:repeat $(at 06:52:10.1):12:repeat"; END=$(at 06:52:10.2); main
-check "SCR==0 && LS==2 && NC==4" "repeats ignored where they do nothing: $NC redraws"
+check "SCR==0 && LS==2 && NC==3" "repeats ignored where they do nothing: $NC redraws"
 # button 1 repeats in the time zone menu: long +1, two repeats +2
 Q="$(at 06:52:10.3):13:long $(at 06:52:10.5):12:long $(at 06:52:10.7):12:repeat $(at 06:52:10.9):12:repeat"; END=$(at 06:52:11); main
 check "SCR==2 && TZH==4" "button 1 repeats in a menu (UTC+$TZH)"
 disp output close
 echo "$FAILS failure(s)"
 EOF
-# the real autorun: ". alarm; exec main" runs the clock in its place
-cp ../autorun out/
-cat > out/boot <<'EOF'
+# the real autorun: "exec alarm" runs the clock in its place, the
+# program as it is (no main()), in a directory of its own
+mkdir out/boot
+cp ../autorun out/stubs out/boot/
+sed -e 's/\bMS\b/NOW/g' ../alarm > out/boot/alarm
+cat > out/boot/boot <<'EOF'
 source stubs
 kv set esh telnet_pw ab3dfh7y
 TZ=UTC-1
@@ -245,6 +251,6 @@ true() {
  return 1
 }
 exec autorun
-echo "FAIL autorun: exec main returned"
+echo "FAIL autorun: exec alarm returned"
 EOF
-cd out && ESPUX_KV=$PWD/kv "$ESH" test && rm -f kv && ESPUX_KV=$PWD/kv "$ESH" boot
+cd out && ESPUX_KV=$PWD/kv "$ESH" test && cd boot && ESPUX_KV=$PWD/kv "$ESH" boot

@@ -1,5 +1,4 @@
-# esh runs this on the console at boot: the alarm clock, until ^C. "exec"
-# runs main in place of autorun, at its level (esh 592c425): one more
-# level left for nesting
-. alarm
-exec main
+# esh runs this on the console at boot: the alarm clock, until ^C.
+# "exec" runs the program in place of autorun, at its level: one more
+# level left for nesting. "alarm &" from telnet starts it again.
+exec alarm

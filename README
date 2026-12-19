@@ -82,12 +82,21 @@ Also kept by esh itself: the telnet password (namespace "esh", key
 telnet_pw: "kv get esh telnet_pw" shows it) and the
 Wi-Fi network ("wifi connect ssid password" remembers it).
 
+Updating the clock from telnet (B): "ps" lists the shells, the clock
+being the console's at boot (0) or a "bg" one; stop it, fetch the new
+script, start it again in the background, where it outlives the telnet
+session:
+  ps
+  kill 0
+  http recv http://192.168.1.10:8000/alarm alarm
+  exec alarm &
+
 Testing the buttons on the board: upload esh/debug, then in a shell
   . debug
   held      how long each press lasts, short (< 1 s) or long; works
             while the clock runs. ^C ends.
   events    what the clock receives (short, long, repeat); stop the
-            clock first (^C on the console, "exec main" restarts it).
+            clock first (^C on the console, "exec alarm &" restarts it).
 
 Option A also has "light [off|low|sunrise|high|fade]" to drive the lamp
 from a shell; the settings above replaced its former "alarm" and "tz"

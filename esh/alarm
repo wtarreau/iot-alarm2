@@ -1,12 +1,14 @@
-# iot-alarm in esh (option B), sourced by autorun. Same behavior as
+#!esh
+# iot-alarm in esh (option B), a program: "alarm" runs it, "alarm &" in
+# the background, autorun "exec alarm" at its level. Same behavior as
 # c/main/alarm.c. Settings in kv namespace "alarm": alarm (minutes, < 0
 # off), tz (POSIX), low (button 1's level), high (the sunrise's top),
 # fade (ms, the sunrise's and the fade out's), stay (ms at the top
 # before fading out); low and high as "pwm"
 # takes them: 50 (%) or 122us. All listed in README. On the clock
 # screen, tz is read again every second (the time depends on it), the
-# others at each new minute (and when main starts), before the alarm
-# is checked.
+# others at each new minute (and when the program starts), before the
+# alarm is checked.
 B1=12 B2=13 LP=14
 # which buttons repeat when held (esh repeats them all every 200 ms):
 # button 1 does, to step digits, button 2 not
@@ -14,7 +16,8 @@ R1=1 R2=0
 LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OLH= NL=-1 LD=1 LZ=0
 # The board gives each shell 6 kB of stack for nesting: handlers only
 # set NL (the lamp's new state), LD and LZ (settings, tz to read) and
-# DIRTY, and main's loop acts on them at its own level, nothing deeper.
+# DIRTY, and the loop at the end acts on them at its level, nothing
+# deeper.
 # the settings again at each minute, in case a telnet session changed them
 load() {
 	kv get alarm alarm AL || AL=-600
@@ -123,29 +126,6 @@ tick() {
 	((SCR==3 && i>=30000 || SCR!=0 && i>=60000)) && leave && DIRTY=1
 	((NL<0)) && lvl
 }
-# the board checked once, rather than errors at every turn
-main() {
-	button add $B1,$B2 || { echo "alarm: cannot follow buttons $B1,$B2" >&2; return 1; }
-	# a panel which did not answer at power-up must not stop the lamp and
-	# the alarm: they run without it, and it is asked again every minute
-	oled >/dev/null 2>&1; NOL=$?
-	((NOL==127)) && { echo "alarm: no OLED in this firmware (espux board > SSD1306)" >&2; return 1; }
-	((NOL)) && echo "alarm: the OLED does not answer, running without it" >&2
-	# the settings now, telnet may have changed them while main was
-	# stopped; not over a menu being edited
-	DIRTY=1; ((SCR)) || LD=1
-	while true; do
-		button wait $B1,$B2 100 && btn $((PIN==B1?1:2)) $EVENT
-		tick
-		# once a second (LD/LZ, cleared below) until Wi-Fi is up
-		((NIP && (LD || LZ))) && ip >/dev/null 2>&1 && echo "alarm: telnet $IP, password $PW" && NIP=0
-		((LZ)) && LZ=0 && kv get alarm tz TZ
-		((NOL && LD)) && oled >/dev/null 2>&1 && NOL=0 DIRTY=1
-		((LD)) && load
-		((NL>=0)) && lset
-		((DIRTY)) && draw
-	done
-}
 # setting $1 into variable $2, stored first as $3 when missing, so that
 # "kv list alarm" shows them all (at boot only: a call level of stack)
 kv_load() { kv get alarm $1 $2 || { kv set alarm $1 "$3"; kv get alarm $1 $2; }; }
@@ -163,3 +143,22 @@ NL=0; lset
 kv get esh telnet_pw PW || PW=-
 if ip >/dev/null 2>&1; then echo "alarm: telnet $IP, password $PW"; NIP=0
 else echo "alarm: telnet password $PW, waiting for Wi-Fi"; NIP=1; fi
+# ---- the clock, until ^C or "kill" ----
+# the board checked once, rather than errors at every turn
+button add $B1,$B2 || { echo "alarm: cannot follow buttons $B1,$B2" >&2; exit 1; }
+# a panel which did not answer at power-up must not stop the lamp and
+# the alarm: they run without it, and it is asked again every minute
+oled >/dev/null 2>&1; NOL=$?
+((NOL==127)) && { echo "alarm: no OLED in this firmware (espux board > SSD1306)" >&2; exit 1; }
+((NOL)) && echo "alarm: the OLED does not answer, running without it" >&2
+while true; do
+	button wait $B1,$B2 100 && btn $((PIN==B1?1:2)) $EVENT
+	tick
+	# once a second (LD/LZ, cleared below) until Wi-Fi is up
+	((NIP && (LD || LZ))) && ip >/dev/null 2>&1 && echo "alarm: telnet $IP, password $PW" && NIP=0
+	((LZ)) && LZ=0 && kv get alarm tz TZ
+	((NOL && LD)) && oled >/dev/null 2>&1 && NOL=0 DIRTY=1
+	((LD)) && load
+	((NL>=0)) && lset
+	((DIRTY)) && draw
+done
