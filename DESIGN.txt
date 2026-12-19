@@ -143,7 +143,14 @@ Long-run review (2026-12-19), what was checked and what to keep:
   - Fixed then: esh 45e0b06 (autorun's ^C left pending: the first
     command typed did nothing), esh 16bdd03 (^C ignored after 16 keys
     typed while a script ran), espux 4ab816e (TCP keepalive: a vanished
-    telnet client held the only session until restart).
+    telnet client held the only session until restart), esh 14a2ef6 (a
+    lost connection stops what its session runs, as ^C).
+  - From telnet (esh a3f0fac): "ps" shows the console's shell running
+    main, "kill 0" stops it. Restart it detached from the session with
+    "at +1s '. alarm; exec main'" (the job shell has its own functions:
+    main must be loaded there; jobs start in /. "jobs" shows it,
+    "cancel n" stops it; it blocks other at/every jobs while it runs). A "main" typed in the
+    telnet session itself stops when the connection goes.
 
 == kv namespace "alarm" (../README lists them) ==
 All preset at boot when missing: every key in use must show in
