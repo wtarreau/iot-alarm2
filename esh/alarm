@@ -5,7 +5,8 @@
 # before fading out); low and high as "pwm"
 # takes them: 50 (%) or 122us. All listed in README. On the clock
 # screen, tz is read again every second (the time depends on it), the
-# others when the second turns to 0, before the alarm is checked.
+# others at each new minute (and when main starts), before the alarm
+# is checked.
 B1=12 B2=13 LP=14
 # which buttons repeat when held (esh repeats them all every 200 ms):
 # button 1 does, to step digits, button 2 not
@@ -46,7 +47,8 @@ lvl() {
 }
 ahm() { ((AL>=0)) && AH:=AL/60 || AH:=-((59-AL)/60); AM:=AL-AH*60; }
 # back to the clock, saving what changed
-leave() { ((CHG&1)) && kv set alarm alarm $AL; ((CHG&2)) && kv set alarm tz "$TZ"; CHG=0 SCR=0; }
+# back to the clock: the settings read again at once (telnet's included)
+leave() { ((CHG&1)) && kv set alarm alarm $AL; ((CHG&2)) && kv set alarm tz "$TZ"; CHG=0 SCR=0 LD=1; }
 # buttons: what each does on each screen (one function, no deeper calls
 # than ahm: every call level costs ~1.4 kB of stack)
 btn() {
@@ -111,7 +113,9 @@ tick() {
 	date -v; TZH:=TZOFF/3600
 	if ((SEC!=OS)); then
 		OS=$SEC
-		((SCR==0)) && { m:=HOUR*60+MIN; ((m==OM && DIRTY==0)) && DIRTY=2 || DIRTY=1; OM=$m; ((SEC==0)) && LD=1 || LZ=1; }
+		# the settings at each new minute, even when the loop missed its
+		# second 0; else tz alone
+		((SCR==0)) && { m:=HOUR*60+MIN; ((m!=OM)) && LD=1 || LZ=1; ((m==OM && DIRTY==0)) && DIRTY=2 || DIRTY=1; OM=$m; }
 	fi
 	ahm
 	if ((YEAR>=2024 && HOUR==AH && MIN==AM && SEC<2)); then ((F==0 && LS==0)) && NL=2; F=1; else F=0; fi
@@ -127,7 +131,9 @@ main() {
 	oled >/dev/null 2>&1; NOL=$?
 	((NOL==127)) && { echo "alarm: no OLED in this firmware (espux board > SSD1306)" >&2; return 1; }
 	((NOL)) && echo "alarm: the OLED does not answer, running without it" >&2
-	DIRTY=1
+	# the settings now, telnet may have changed them while main was
+	# stopped; not over a menu being edited
+	DIRTY=1; ((SCR)) || LD=1
 	while true; do
 		button wait $B1,$B2 100 && btn $((PIN==B1?1:2)) $EVENT
 		tick

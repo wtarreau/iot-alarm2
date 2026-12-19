@@ -60,7 +60,9 @@ esh/  option B, the one in use:
 - Hence the loop design: handlers never call lset/load/draw. They set
   flags; main's loop acts at its own level:
     NL   lamp state to apply (-1 none) -> lset
-    LD   full settings reload (at second 0, and boot) -> load
+    LD   full settings reload (at each new local minute, even when the
+         loop missed its second 0; when main starts on the clock; back
+         to the clock from a menu) -> load
     LZ   tz-only reload (every other second) -> kv get alarm tz TZ
     DIRTY 1 full redraw, 2 colon cell only
   btn is one flat function (button logic inlined), leave includes the

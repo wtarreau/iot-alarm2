@@ -13,7 +13,9 @@ rm -rf out; mkdir out
 sed -e 's/\bMS\b/NOW/g' -e 's/disp clear/disp clear; NC+=1/' ../alarm > out/alarm
 cat > out/stubs <<'EOF'
 NOW=0 T0=$((5*3600+44*60+58)) NC=0
-# button wait: 100 ms pass; the next event of Q ("ms:pin:event ...") if due
+# button wait: 100 ms pass; the next event of Q ("ms:pin:event ...") if
+# due. Not buttons: "ms:kv:key=value", a "kv set alarm" from telnet while
+# main runs; "ms:skip:n", n more ms gone (a slow turn of the loop)
 button() {
  [ "$1" = add ] && return 0
  NOW+=100
@@ -22,6 +24,10 @@ button() {
  t=${e%%:*}; ((t>NOW)) && return 1
  r=${e#*:}; PIN=${r%%:*}; EVENT=${r#*:}
  shift; Q="$*"
+ case $PIN in
+ kv) kv set alarm ${EVENT%%=*} ${EVENT#*=}; return 1 ;;
+ skip) NOW+=$EVENT; return 1 ;;
+ esac
  return 0
 }
 # a Tuesday in 2026 from 05:44:58 UTC (local time is UTC + TZ hours)
@@ -143,16 +149,18 @@ snap passwd-text
 Q="$(at 06:45:08.2):13:short"; END=$(at 06:45:08.4); main
 # telnet: tz is read again at the next second, the other settings at
 # the next minute (second 0 local)
-kv set alarm tz UTC-1; kv set alarm low 30
+Q="$(at 06:45:08.7):kv:tz=UTC-1"
 END=$(at 06:45:09.5); main
 [ "$TZ" = UTC-1 ] && ok=1 || ok=0
-check "ok && TZH==1 && LOW==50" "tz read at the second ($TZ), low not yet ($LOW)"
-Q="$(at 06:45:09.7):12:short"; END=$(at 06:45:10); main
-check "LS==1 && D==5000" "low still 50 %"
+check "ok && TZH==1" "tz read at the second ($TZ)"
+# (the tz read at 06:45:09 moved the local minute: all read at 06:45:10)
+Q="$(at 06:45:10.2):kv:low=30 $(at 06:45:10.3):12:short"; END=$(at 06:45:59.9); main
+check "LS==1 && D==5000 && LOW==50" "low set to 30: still 50 % until the minute ($LOW)"
 END=$(at 06:46:00.5); main
 check "LOW==30 && LS==1 && D==3000" "low read at 06:46:00, applied while lit"
 kv set alarm low 122us; Q="$(at 06:46:00.7):12:short"; END=$(at 06:46:01); main
-check "LS==0 && D==0" "off"
+[ "$LOW" = 122us ] && ok=1 || ok=0
+check "ok && LS==0 && D==0" "low read as main starts again ($LOW), off"
 # the alarm at 06:47:00 local comes 122 s after the start
 END=$(at 06:46:59.9); main
 check "LS==0" "idle at 06:46:59"
@@ -178,12 +186,13 @@ Q="$(at 06:49:00.3):12:long"; END=$(at 06:49:05.4); main
 check "LS==2 && D>1800 && D<2200" "high 80, fade 10 s: half way"
 END=$(at 06:49:10.9); main
 check "LS==3 && D==8000" "high reached"
-kv set alarm high 60; END=$(at 06:49:11.5); main
+Q="$(at 06:49:11.2):kv:high=60"; END=$(at 06:49:11.5); main
 check "LS==3 && D==8000" "high changed: not before the next minute"
-END=$(at 06:50:00.5); main
-check "LS==3 && D==6000" "high changed while lit, at 06:50:00"
+# a turn of the loop from 06:49:59.6 to 06:50:01.1: second 0 missed
+Q="$(at 06:49:59.5):skip:1400"; END=$(at 06:50:01.5); main
+check "LS==3 && D==6000" "high changed while lit, at 06:50:01 (second 0 missed)"
 # stay 70 s, read at 06:51:00: the top (since 06:49:10) ends, fading out
-kv set alarm stay 70000; END=$(at 06:51:00.5); main
+Q="$(at 06:50:30):kv:stay=70000"; END=$(at 06:51:00.5); main
 check "LS==4" "stay 70 s: fading out after 70 s at the top ($LS)"
 END=$(at 06:51:11); main
 check "LS==0 && D==0" "faded out after stay"
