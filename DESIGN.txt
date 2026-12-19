@@ -184,7 +184,8 @@ high=lit, LED 2 unused. Stock esh firmware: espux board > SSD1306 on
 the hold-button-1-at-boot autorun skip.
 Verified on board: OLED clock, PWM levels/fades, no visible flicker
 during redraws, buttons (after espux 00eddac debounce: press at first
-poll, release after 30 ms; esh bce078a latches taps by interrupt),
+poll, release after 50 ms since espux 9e75ea2, 30 gave double presses
+on these stiff buttons; esh bce078a latches taps by interrupt),
 alarm firing from kv. Not explicitly reported: settings across power
 cycle, free heap with telnet, autorun skip.
 Known board facts: SDK i2c_master_cmd_begin runs in a critical section
