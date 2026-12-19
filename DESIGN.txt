@@ -25,7 +25,7 @@ c/   option A: C on espux + esh embedded. Fallback. Host tests
      B's level on 2026-11-30 (after esh 89a34f8 broke its build): same
      kv keys and presets, same rereads, esh's events (release=short,
      long, repeat), fades evenly in sqrt(duty) like "pwm fade -q",
-     esh's password (text if not seg7-able), boot messages, colon cell
+     esh's password under the address, boot messages, colon cell
      redraw. alarm.c returns AL_* bits (SAVE/SET_TZ/LOAD_*) that app.c
      applies. Only command: light. Uses ux_deb + ux_pin_latch like esh.
      When B's behavior changes, change A too (or note the divergence).
@@ -92,8 +92,11 @@ Buttons (esh `button wait 12,13 100`, events short|long|repeat):
           and leaves. Tens-of-hours cycling encodes "off": see below.
   tz:     b1 +1 h (wraps 14 -> -12), writes TZ=UTC-n (plain offset,
           drops DST rules); b2 short -> password screen; b2 long leaves.
-  password screen: shown in seg7 if [0-9abcdefhijnpqrtuy-] and <=9 chars, else
-          disp text on 2 lines of 16; b2 short leaves.
+  password screen: line 1 the address ($IP from `ip`, read on entry,
+          else "no Wi-Fi"), line 2 the password, both disp text 8x16;
+          a password over 16 chars in font 8 on 2 lines (32 max).
+          seg7 dropped: 21 px high, no room beside the address (address +
+          password requested, 2026-12-19). b2 short leaves.
   Menus time out to clock: 60 s, password 30 s; leave saves changes.
   Repeats: esh repeats every held button; only buttons with R<n>=1
   (R1=1, R2=0) count them, and only in the alarm and tz menus. Any
@@ -110,8 +113,11 @@ Full redraws are wrapped in "disp hold" ... "disp show" (esh 86d6fb4):
 esh's disp sends after EACH command, so "disp clear" alone showed a
 blank frame until the next draw (the alarm menu flashed at each
 underline move; reported 2026-12-19). Needs a firmware with it.
-Boot prints "alarm: telnet password X, waiting for Wi-Fi", then
-"alarm: telnet <ip>" once `ip` succeeds.
+Boot prints "alarm: telnet <ip>, password X" at once if `ip` succeeds,
+else "alarm: telnet password X, waiting for Wi-Fi" and the first line
+once `ip` succeeds, checked right AFTER tick: LD/LZ mark the new
+second only there (before b023b91 the check sat at the loop top, where
+they are always cleared, and never fired). Tests stub `ip` ($WIFI).
 main checks once: button add 12,13 (idempotent; works even if esh's
 ESH_BUTTONS setting is empty), `oled` present else one message, return.
 

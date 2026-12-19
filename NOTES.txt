@@ -4,9 +4,9 @@ iot-alarm on ESPUX - design notes
 Goal: replace iot-alarm (Lua on NodeMCU) on its ESP8285 (1 MB flash)
 with something built on espux, with a telnet/serial shell from esh to
 debug, reconfigure and upgrade it.
-New in the menu: in the time zone screen (long press on
-button 2), a short press shows the telnet password, the next short
-press goes back to the clock.
+New in the menu: in the time zone screen (long press on button 2), a
+short press shows the board's address and the telnet password, the next
+short press goes back to the clock.
 
 Two options were prototyped here, both behave the same:
 
@@ -204,7 +204,9 @@ Written against esh up to 8c91711, using all the features asked for:
     a long press from "faint" now rises from the faint level, not from 0.
   - the password screen: 7 segments if every character can be shown
     (0-9, abcdefhijnpqrtuy, '-') and it has at most 9; else "disp text"
-    on two lines of 16. So any password works in B.
+    on two lines of 16. So any password works in B. Since f92b334: the
+    address on line 1, the password in text on line 2 (8x8 on two
+    lines past 16 chars), no more 7 segments.
 Design lessons:
   - SH_MAX_DEPTH counts sourced files too. It was 6 and the script hit
     it; now 8 on the 8266 (35c485b), and $(date +%z) is gone.
