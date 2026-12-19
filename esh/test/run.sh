@@ -126,16 +126,17 @@ Q="$(at 06:45:06.1):13:long $(at 06:45:06.4):12:short"; END=$(at 06:45:06.6); ma
 check "SCR==2 && TZH==2" "tz +2 ($TZH)"
 snap tz
 Q="$(at 06:45:06.8):13:short"; END=$(at 06:45:07); main
-[ "$PW" = ab3dfh7y ] && ok=1 || ok=0
-check "SCR==3 && ok" "password screen ($PW)"
+[ "$PW" = ab3dfh7y -a "$IP" = 192.168.1.42 ] && ok=1 || ok=0
+check "SCR==3 && ok" "address and password screen ($IP, $PW)"
 snap passwd
 Q="$(at 06:45:07.2):13:short"; END=$(at 06:45:07.4); main
 kv get alarm tz tz
 check "SCR==0" "back to the clock, tz in kv: $tz"
-# a password 7 segments cannot show: in text
-kv set esh telnet_pw Secret-Pass-0123456789
+# a password longer than a line: in 8x8 on two; Wi-Fi lost
+kv set esh telnet_pw Secret-Pass-0123456789; WIFI=-1
 Q="$(at 06:45:07.6):13:long $(at 06:45:07.8):13:short"; END=$(at 06:45:08); main
-check "SCR==3" "password screen again ($PW)"
+[ "$IP" = "no Wi-Fi" ] && ok=1 || ok=0
+check "SCR==3 && ok" "password screen again ($IP, $PW)"
 snap passwd-text
 Q="$(at 06:45:08.2):13:short"; END=$(at 06:45:08.4); main
 # telnet: tz is read again at the next second, the other settings at

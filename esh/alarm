@@ -73,8 +73,9 @@ btn() {
  1:2:long|2:2:long|3:2:short) leave ;;
  2:1:*) TZH+=1; ((TZH>14)) && TZH=-12
     ((TZH>0)) && TZ=UTC-$TZH || TZ=UTC+$((-TZH)); CHG:=CHG|2 ;;
- # the telnet password where esh keeps it (no $(..): a stack level less)
- 2:2:short) SCR=3; kv get esh telnet_pw PW || PW=- ;;
+ # the address and the telnet password where esh keeps it (no $(..): a
+ # stack level less)
+ 2:2:short) SCR=3; kv get esh telnet_pw PW || PW=-; ip >/dev/null 2>&1 || IP="no Wi-Fi" ;;
  esac
 }
 draw() {
@@ -95,11 +96,12 @@ draw() {
     m=$AM; ((AM<10)) && m=0$m
     disp seg7 -u $((DIG-1)) 0 0 "$t:$m" ;;
  2) t=$TZH; ((TZH>=0 && TZH<10)) && t=0$t; disp seg7 0 0 "$t" ;;
- # the password in 7 segments if they can show it, else in text
- 3) case $PW in
-    *[!0-9abcdefhijnpqrtuy-]*|??????????*) disp text 0 0 "${PW:0:16}"; disp text 0 16 "${PW:16}" ;;
-    *) disp seg7 0 0 "$PW" ;;
-    esac ;;
+ # the address to telnet to, then the password: in 8x8 on two lines
+ # when longer than one of 8x16
+ 3) disp text 0 0 "$IP"
+    if ((${#PW}<=16)); then disp text 0 16 "$PW"
+    else disp font 8; disp text 0 16 "${PW:0:16}"; disp text 0 24 "${PW:16:16}"; disp font 16
+    fi ;;
  esac
  disp show
 }
