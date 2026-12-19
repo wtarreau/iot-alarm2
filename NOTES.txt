@@ -73,11 +73,11 @@ wpa_supplicant's crypto_mbedtls-ec.c is still referenced (SAE/DPP code
 called from the closed libraries). Removing it needs linker stubs.
 
 Static RAM (.data + .bss): A 14.2 kB, stock esh 12.2 kB, esh with the
-OLED's disp 13.4 kB (measured at esh bc265bc). The fonts are in flash
+OLED's disp 13.4 kB (measured at esh f1d6cd3). The fonts are in flash
 (ux_font8x8 at 0x4028a34c): the SDK puts .rodata in flash, and its
 exception handler serves byte loads from there. An earlier "11 kB, mostly
 fonts" figure was wrong (a static palette and a second framebuffer, both
-removed in esh 4eefe90). disp's 512-byte picture comes from the heap.
+removed in esh 2fca125). disp's 512-byte picture comes from the heap.
 
 SDK PITFALL: CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE breaks the
 firmware silently: components/esp8266/source/startup.c does
@@ -158,13 +158,13 @@ there.
 ---------------------------------------------
 
   esh/alarm     3.7 kB of esh (the 8266 build takes scripts up to 8 kB
-               since esh bfcd6df)
+               since esh 35c485b)
   esh/autorun   sources it and runs the loop on the console (^C stops it
                and leaves the console usable for debugging)
   esh/test/run.sh  runs it on esh's Unix port built with the 8266 limits
                (SH_LINE_MAX=128 SH_MAX_DEPTH=8 SH_SCRIPT_MAX=8192
                SH_CAPTURE_MAX=2048 SH_MAX_FD=6), button/pwm/date
-               stubbed (pwm fades computed), the real kv (esh 681660e,
+               stubbed (pwm fades computed), the real kv (esh 8c91711,
                kept in out/kv through $ESPUX_KV),
                $MS replaced by a fake clock, real "disp" to PNG.
                24 checks pass, plus one running the real autorun;
@@ -188,16 +188,16 @@ there.
   the next minute if the lamp is lit at it. The alarm is in minutes
   (hour*60+min, local time), as in the Lua (appli.lua line 23).
 
-Written against esh up to 681660e, using all the features asked for:
-  - "kv" (be6683c, portable since 681660e): the settings.
+Written against esh up to 8c91711, using all the features asked for:
+  - "kv" (4f8dfa2, portable since 8c91711): the settings.
   - the telnet password read from esh's key: kv get esh telnet_pw PW
-    (esh's command, "passwd" then "telnetpw" since 5168b68, not used).
-  - "date -v" (fe9f933, e700f98): one call per turn sets $YEAR $WDAY
+    (esh's command, "passwd" then "telnetpw" since 924d9ec, not used).
+  - "date -v" (19f7cf6, 17031e2): one call per turn sets $YEAR $WDAY
     $HOUR $MIN $SEC and $TZOFF, no capture, no "set --", no leading
     zeros to strip; the menu's hours are TZOFF/3600 (half-hour zones
     truncated, as in A).
-  - "disp seg7 -u n" (df0b330): the digit being set is underlined.
-  - "pwm fade -q" (1fc84c8): sunrise (30 s to 100 %) and fade out (30 s
+  - "disp seg7 -u n" (23bfa5a): the digit being set is underlined.
+  - "pwm fade -q" (486d239): sunrise (30 s to 100 %) and fade out (30 s
     to 0) run in the background along a square law, which is exactly
     the Lua's level^2 curve; the script only times the state changes.
     One pwm command per state instead of one per 100 ms. Slight change:
@@ -207,12 +207,12 @@ Written against esh up to 681660e, using all the features asked for:
     on two lines of 16. So any password works in B.
 Design lessons:
   - SH_MAX_DEPTH counts sourced files too. It was 6 and the script hit
-    it; now 8 on the 8266 (bfcd6df), and $(date +%z) is gone.
-    autorun is now ". alarm; exec main": "exec function" (esh 4b40e7e)
+    it; now 8 on the 8266 (35c485b), and $(date +%z) is gone.
+    autorun is now ". alarm; exec main": "exec function" (esh 4d9a65c)
     is a tail call, so main runs at autorun's level and the deepest
     chain is 4 (main > tick > load > lset). Measured on Unix esh with
     depth 8: 7 levels left for functions after "source lib; f", 8 after
-    ". lib; exec f". ("exec file", 78a9e00, alone gained nothing here:
+    ". lib; exec f". ("exec file", b499b87, alone gained nothing here:
     the sourced file only defines functions.)
   - THE STACK, not SH_MAX_DEPTH, is the real limit on the 8266, found
     on the board ("expansion too deep" / "nesting too deep" at the first
@@ -232,7 +232,7 @@ Design lessons:
     For esh: a call costs 1.4 kB; either smaller frames, or
     CONFIG_ESH_STACK 12288 on the 8266 (+2 kB per shell), or say in the
     GUIDE that the stack, not SH_MAX_DEPTH, limits nesting there.
-  - buttons: "button wait" (esh bc265bc): polled every 10 ms in the
+  - buttons: "button wait" (esh f1d6cd3): polled every 10 ms in the
     background by a timer, events queued (short at release, long,
     repeat), so script work no longer loses presses. Holding button 1
     at boot skips autorun (iot-core's recovery()). Clock screen ignores
@@ -282,7 +282,7 @@ I2C chunks.
 7. Recommendation
 -----------------
 
-Update (after esh 4eefe90 and bc265bc): the two concerns against B are
+Update (after esh 2fca125 and f1d6cd3): the two concerns against B are
 gone (disp RAM, missed button presses). Without OTA on 1 MB, B keeps the
 Lua property that the application is a file changed over telnet, while
 A needs a serial reflash for every change. B is preferred. A stays useful as
@@ -295,7 +295,7 @@ Implemented in esh (all used by esh/alarm now): disp seg7 -u,
 kv, date -v, pwm fade. The password alphabet is moot for B (text
 fallback); A still generates a seg7-safe one.
 
-Design issues and solutions (esh 681660e):
+Design issues and solutions (esh 8c91711):
   1. nesting 6 too tight -> 8 levels and 8 kB scripts on the 8266, free
      until used (script text taken from the heap at its size).
   2. no UTC offset in "date -v" -> $TZOFF (seconds east, DST included).
@@ -324,9 +324,9 @@ On the board (2026-11-29, ESP8285 with stock esh + OLED, B):
     (ux_deb_init: stable_ms = 50). Simulated with lib/debounce.c polled
     every 10 ms, 3 ms of contact bounce: a 40 ms tap is never reported
     at 50 ms, always at 20 or 30 ms; quick taps are 30-60 ms. The Lua
-    reacted on GPIO edges, with no minimum. Fixed in espux bdda0f6: a
+    reacted on GPIO edges, with no minimum. Fixed in espux 00eddac: a
     press counts at the first poll finding it down, only the release
-    waits 30 ms; esh 863ca42 latches edges by interrupt (ux_pin_latch)
+    waits 30 ms; esh bce078a latches edges by interrupt (ux_pin_latch)
     so taps between polls count too. Simulated: every tap of 15 ms or
     more gives exactly one short press, none doubled by bounce. A uses
     both (94207e4); B gets them by rebuilding esh. To check on the board.
@@ -339,7 +339,7 @@ On the board (2026-11-29, ESP8285 with stock esh + OLED, B):
 Possible next steps: (1) the checks above; (2) A on the same board if B
 runs short; (3) compressed OTA in espux.
 
-2026-11-30: esh b7480e2 renamed its API to esh_* / ESH_*, which broke
+2026-11-30: esh 89a34f8 renamed its API to esh_* / ESH_*, which broke
 A's build and esh/test's stack wrapper (and would have silently dropped
 the test esh's -DSH_* limits). Both fixed; stack.sh's worst path is now
 5724 of 6144 bytes (5570 before, esh grew). A then caught up with B, in
@@ -351,3 +351,12 @@ and "tz" commands removed), esh's own password shown in text when 7
 segments can't, the boot messages, the colon's cell alone. Host test
 55 checks; image 584 kB in the 960 kB factory slot. Still never run on
 the board.
+
+2026-12-19: Repeats: only button 1's, in the menus
+(R1/R2 in esh/alarm). The display was slower than the Lua's and
+flashed blank at each redraw: esh's "disp" sent after each command,
+"disp clear" first; the Lua (iot-core/svc/oled.lua) drew in u8g2's
+buffer and sent once. esh 86d6fb4 adds "disp hold" / "disp show",
+which esh/alarm's draw() now uses: one 128x32 transfer per redraw
+(checked with a fake display logging what is sent; not yet on the
+board, which needs that esh firmware).
