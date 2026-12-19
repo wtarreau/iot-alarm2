@@ -81,6 +81,8 @@ draw() {
  # 2: only the colon blinks, its cell alone is sent (less I2C, less flicker)
  if ((DIRTY==2)); then DIRTY=0; ((SEC%2)) && c=" " || c=":"; disp seg7 65 0 "$c"; return; fi
  DIRTY=0
+ # drawn in memory, then sent at once: no blank frame in between
+ disp hold
  disp clear
  case $SCR in
  0) ((YEAR>=2024)) && c=$((WDAY+1)) || c=" "
@@ -99,6 +101,7 @@ draw() {
     *) disp seg7 0 0 "$PW" ;;
     esac ;;
  esac
+ disp show
 }
 tick() {
  # TZH: the hours east of UTC, for the time zone menu
