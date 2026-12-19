@@ -95,6 +95,11 @@ Buttons (esh `button wait 12,13 100`, events short|long|repeat):
   password screen: shown in seg7 if [0-9abcdefhijnpqrtuy-] and <=9 chars, else
           disp text on 2 lines of 16; b2 short leaves.
   Menus time out to clock: 60 s, password 30 s; leave saves changes.
+  Repeats: esh repeats every held button; only buttons with R<n>=1
+  (R1=1, R2=0) count them, and only in the alarm and tz menus. Any
+  other event sets DIRTY=1 (full redraw): a repeat reaching that point
+  for nothing makes the screen flicker while held (reported,
+  2026-12-19). A: button 2's ux_deb has repeat_ms = 0.
 Lamp LS: 0 off, 1 low, 2 sunrise (pwm fade -q to high in fade ms),
   3 high for stay ms, 4 fade -q to 0 in fade ms, then 0. Fixed `pwm`
   stops a running fade (esh), so b1 cuts fades short. lset keeps LT
