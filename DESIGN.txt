@@ -119,7 +119,31 @@ once `ip` succeeds, checked right AFTER tick: LD/LZ mark the new
 second only there (before b023b91 the check sat at the loop top, where
 they are always cleared, and never fired). Tests stub `ip` ($WIFI).
 main checks once: button add 12,13 (idempotent; works even if esh's
-ESH_BUTTONS setting is empty), `oled` present else one message, return.
+ESH_BUTTONS setting is empty), else one message, return. `oled`: only
+status 127 (no command in the firmware) returns; a panel not answering
+(status 1) warns, runs without it (NOL=1) and is probed again at each
+minute (d2ae7af): a missed probe at power-up must not cost the alarm.
+
+Long-run review (2026-12-19), what was checked and what to keep:
+  - $MS is %lu of a 32-bit ms counter, parsed unsigned then cast to
+    esh_int (32-bit long): it wraps, never saturates, and the script
+    only uses differences (MS-LT, MS-LE): fine past 24.8 and 49.7 days.
+    Never compare $MS itself to a value.
+  - Soak on Unix (esh with counting malloc, 10-min cycle of presses):
+    live heap flat over 2 simulated days (186 blocks at every hour's
+    low point), fds and RSS flat over 4; 5 quiet days = 5 sunrises and
+    5 fade-outs. ~110 allocations per 100 ms turn, all freed: on the
+    board, watch "free" (least free, largest block) after some days.
+  - Board paths read: kv get opens/closes NVS each time; I2C 200 ms
+    timeouts, bus released on error; pwm fade timer made once; button
+    wait allocation-free; Wi-Fi rejoins at every loss, SNTP hourly and
+    at each new address; task WDT 15 s reboots a hung board.
+  - The alarm fires only with the lamp off and at second 0 or 1 of the
+    minute, as the Lua did (appli.lua: LS_IDLE and ts < 2).
+  - Fixed then: esh 45e0b06 (autorun's ^C left pending: the first
+    command typed did nothing), esh 16bdd03 (^C ignored after 16 keys
+    typed while a script ran), espux 4ab816e (TCP keepalive: a vanished
+    telnet client held the only session until restart).
 
 == kv namespace "alarm" (../README lists them) ==
 All preset at boot when missing: every key in use must show in
