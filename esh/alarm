@@ -135,14 +135,16 @@ main() {
 		((DIRTY)) && draw
 	done
 }
-# every setting preset when missing, so that "kv list alarm" shows them
-# all: the alarm off, the board's own time zone (UTC if none), the lamp
-kv get alarm alarm AL || kv set alarm alarm -600
-kv get alarm tz t || kv set alarm tz "${TZ:-UTC0}"
-kv get alarm low LOW || kv set alarm low 50
-kv get alarm high HIGH || kv set alarm high 100
-kv get alarm fade FADE || kv set alarm fade 30000
-kv get alarm stay STAY || kv set alarm stay 1800000
+# setting $1 into variable $2, stored first as $3 when missing, so that
+# "kv list alarm" shows them all (at boot only: a call level of stack)
+kv_load() { kv get alarm $1 $2 || { kv set alarm $1 "$3"; kv get alarm $1 $2; }; }
+# the alarm off, the board's own time zone (UTC if none), the lamp
+kv_load alarm AL -600
+kv_load tz TZ "${TZ:-UTC0}"
+kv_load low LOW 50
+kv_load high HIGH 100
+kv_load fade FADE 30000
+kv_load stay STAY 1800000
 load
 NL=0; lset
 # for telnet: the address and the password now, or the address once
