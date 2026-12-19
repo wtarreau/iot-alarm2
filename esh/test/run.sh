@@ -64,6 +64,9 @@ pwm() {
  fi
 }
 oled() { return 0; }
+# ip: the board's address from WIFI (ms of NOW, -1: never)
+WIFI=-1
+ip() { ((WIFI>=0 && NOW>=WIFI)) || return 1; IP=192.168.1.42; echo $IP; }
 snap() { disp save "$1.png"; }
 # "while true" ends at END
 true() { ((NOW<END)); }
@@ -86,8 +89,10 @@ kv set esh telnet_pw ab3dfh7y
 TZ=UTC-1
 source alarm
 disp output png screen.png 128 32
-# 1 s in: clock; 06:45 local after 2 s
+# 1 s in: clock; 06:45 local after 2 s; Wi-Fi up meanwhile
+WIFI=$(at 06:44:59.7)
 END=$(at 06:44:59.5); main; snap clock
+check "NIP==1" "no Wi-Fi at start: the address said later"
 kv get alarm low l; kv get alarm high h; kv get alarm fade f
 kv get alarm alarm a; kv get alarm tz z; [ "$z" = UTC-1 ] && ok=1 || ok=0
 kv get alarm stay st
@@ -98,6 +103,7 @@ Q="$(at 06:44:59.7):12:short"; END=$(at 06:45:00); main
 check "LS==1 && D==5000" "low (50 %)"
 Q="$(at 06:45:00.2):12:short"; END=$(at 06:45:00.5); main
 check "LS==0 && D==0" "off again"
+check "NIP==0" "Wi-Fi up: the address said at the next second ($IP)"
 # alarm screen, set 06:47: tens of hours 0 (from off), digit 5 seven
 # times... go to digit 5 (short b2), +7 minutes, digit 4 +4 = 06:47 needs
 # digit 2 +6: b2 x3 from digit 5 -> 4 -> 2
@@ -212,12 +218,14 @@ cat > out/boot <<'EOF'
 source stubs
 kv set esh telnet_pw ab3dfh7y
 TZ=UTC-1
+WIFI=0
 disp output png boot.png 128 32
 # 06:45:00 local after 2 s
 END=$(at 06:45:00.5)
 true() {
  ((NOW<END)) && return 0
  ((SCR==0 && OM==6*60+45)) && echo "ok   autorun: the clock ran" || echo "FAIL autorun"
+ ((NIP==0)) && echo "ok   autorun: Wi-Fi up, the address said at once" || echo "FAIL autorun: address"
  disp output close
  return 1
 }

@@ -123,8 +123,9 @@ main() {
  DIRTY=1
  while true; do
   button wait $B1,$B2 100 && btn $((PIN==B1?1:2)) $EVENT
-  ((NIP && (LD || LZ))) && ip >/dev/null 2>&1 && echo "alarm: telnet $IP" && NIP=0
   tick
+  # once a second (LD/LZ, cleared below) until Wi-Fi is up
+  ((NIP && (LD || LZ))) && ip >/dev/null 2>&1 && echo "alarm: telnet $IP, password $PW" && NIP=0
   ((LZ)) && LZ=0 && kv get alarm tz TZ
   ((LD)) && load
   ((NL>=0)) && lset
@@ -141,6 +142,8 @@ kv get alarm fade FADE || kv set alarm fade 30000
 kv get alarm stay STAY || kv set alarm stay 1800000
 load
 NL=0; lset
-# for telnet: the password now, the address once Wi-Fi is up (NIP)
+# for telnet: the address and the password now, or the address once
+# Wi-Fi is up (NIP)
 kv get esh telnet_pw PW || PW=-
-echo "alarm: telnet password $PW, waiting for Wi-Fi"; NIP=1
+if ip >/dev/null 2>&1; then echo "alarm: telnet $IP, password $PW"; NIP=0
+else echo "alarm: telnet password $PW, waiting for Wi-Fi"; NIP=1; fi
