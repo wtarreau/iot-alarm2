@@ -63,7 +63,9 @@ pwm() {
   P0=$P1 PMS=0 PQ=0
  fi
 }
-oled() { return 0; }
+# oled: the panel answers from OLEDAT (ms of NOW)
+OLEDAT=0
+oled() { ((NOW>=OLEDAT)); }
 # ip: the board's address from WIFI (ms of NOW, -1: never)
 WIFI=-1
 ip() { ((WIFI>=0 && NOW>=WIFI)) || return 1; IP=192.168.1.42; echo $IP; }
@@ -220,6 +222,8 @@ source stubs
 kv set esh telnet_pw ab3dfh7y
 TZ=UTC-1
 WIFI=0
+# the panel silent at power-up, answering at 06:44:59
+OLEDAT=$(at 06:44:59)
 disp output png boot.png 128 32
 # 06:45:00 local after 2 s
 END=$(at 06:45:00.5)
@@ -227,6 +231,7 @@ true() {
  ((NOW<END)) && return 0
  ((SCR==0 && OM==6*60+45)) && echo "ok   autorun: the clock ran" || echo "FAIL autorun"
  ((NIP==0)) && echo "ok   autorun: Wi-Fi up, the address said at once" || echo "FAIL autorun: address"
+ ((NOL==0)) && echo "ok   autorun: a late OLED found at the next minute" || echo "FAIL autorun: OLED ($NOL)"
  disp output close
  return 1
 }

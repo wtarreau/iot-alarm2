@@ -122,7 +122,11 @@ tick() {
 # the board checked once, rather than errors at every turn
 main() {
 	button add $B1,$B2 || { echo "alarm: cannot follow buttons $B1,$B2" >&2; return 1; }
-	oled >/dev/null 2>&1 || { echo "alarm: no OLED in this firmware (espux board > SSD1306)" >&2; return 1; }
+	# a panel which did not answer at power-up must not stop the lamp and
+	# the alarm: they run without it, and it is asked again every minute
+	oled >/dev/null 2>&1; NOL=$?
+	((NOL==127)) && { echo "alarm: no OLED in this firmware (espux board > SSD1306)" >&2; return 1; }
+	((NOL)) && echo "alarm: the OLED does not answer, running without it" >&2
 	DIRTY=1
 	while true; do
 		button wait $B1,$B2 100 && btn $((PIN==B1?1:2)) $EVENT
@@ -130,6 +134,7 @@ main() {
 		# once a second (LD/LZ, cleared below) until Wi-Fi is up
 		((NIP && (LD || LZ))) && ip >/dev/null 2>&1 && echo "alarm: telnet $IP, password $PW" && NIP=0
 		((LZ)) && LZ=0 && kv get alarm tz TZ
+		((NOL && LD)) && oled >/dev/null 2>&1 && NOL=0 DIRTY=1
 		((LD)) && load
 		((NL>=0)) && lset
 		((DIRTY)) && draw
