@@ -7,6 +7,9 @@
 # screen, tz is read again every second (the time depends on it), the
 # others when the second turns to 0, before the alarm is checked.
 B1=12 B2=13 LP=14
+# which buttons repeat when held (esh repeats them all every 200 ms):
+# button 1 does, to step digits, button 2 not
+R1=1 R2=0
 LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OLH= NL=-1 LD=1 LZ=0
 # The board gives each shell 6 kB of stack for nesting: handlers only
 # set NL (the lamp's new state), LD and LZ (settings, tz to read) and
@@ -47,6 +50,9 @@ leave() { ((CHG&1)) && kv set alarm alarm $AL; ((CHG&2)) && kv set alarm tz "$TZ
 # buttons: what each does on each screen (one function, no deeper calls
 # than ahm: every call level costs ~1.4 kB of stack)
 btn() {
+ # a repeat only from a button that repeats, and where it does something
+ # (button 1 in the alarm and time zone menus): else a redraw for nothing
+ [ $2 = repeat ] && ((R$1==0 || SCR==0 || SCR==3)) && return
  LE=$MS DIRTY=1
  case $SCR:$1:$2 in
  0:1:short) ((LS==0)) && NL=1 || { ((LS==1)) && NL=0 || { ((LS<4)) && NL:=LS+1 || NL=0; }; } ;;

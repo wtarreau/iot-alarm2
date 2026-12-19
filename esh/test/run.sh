@@ -9,9 +9,10 @@ set -e
 cd "$(dirname "$0")"
 ESH=${ESH:-esh}
 rm -rf out; mkdir out
-sed 's/\bMS\b/NOW/g' ../alarm > out/alarm
+# NC counts the full redraws
+sed -e 's/\bMS\b/NOW/g' -e 's/disp clear/disp clear; NC+=1/' ../alarm > out/alarm
 cat > out/stubs <<'EOF'
-NOW=0 T0=$((5*3600+44*60+58))
+NOW=0 T0=$((5*3600+44*60+58)) NC=0
 # button wait: 100 ms pass; the next event of Q ("ms:pin:event ...") if due
 button() {
  [ "$1" = add ] && return 0
@@ -183,6 +184,15 @@ check "LS==3 && D==6000 && PMS==0" "button 1 in the sunrise: high at once, fade 
 # twice more: fading out, then off at once, that fade stopped too
 Q="425500:12:short 430000:12:short"; END=430300; main
 check "LS==0 && D==0 && PMS==0" "button 1 in the fade out: off at once, fade cancelled"
+# button 2 held out of the alarm menu: its repeats redraw nothing (one
+# redraw to open the menu, one to leave), button 1 held on the clock
+# neither (one for its long press); main redraws once as it starts
+NC=0; Q="430500:13:short 430700:13:long 430900:13:repeat 431100:13:repeat 431300:13:repeat"
+Q="$Q 431700:12:long 431900:12:repeat 432100:12:repeat"; END=432200; main
+check "SCR==0 && LS==2 && NC==4" "repeats ignored where they do nothing: $NC redraws"
+# button 1 repeats in the time zone menu: long +1, two repeats +2
+Q="432300:13:long 432500:12:long 432700:12:repeat 432900:12:repeat"; END=433000; main
+check "SCR==2 && TZH==4" "button 1 repeats in a menu (UTC+$TZH)"
 disp output close
 echo "$FAILS failure(s)"
 EOF
