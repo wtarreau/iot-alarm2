@@ -16,33 +16,33 @@ LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OLH= NL=-1 LD=1 LZ=0
 # DIRTY, and main's loop acts on them at its own level, nothing deeper.
 # the settings again at each minute, in case a telnet session changed them
 load() {
- kv get alarm alarm AL || AL=-600
- kv get alarm low LOW; kv get alarm high HIGH; kv get alarm fade FADE
- kv get alarm stay STAY
- # a level changed while lit at it: applied now
- [ "$LOW/$HIGH" = "$OLH" ] || { ((LS==1 || LS==3)) && NL=$LS; OLH=$LOW/$HIGH; }
- kv get alarm tz TZ; LD=0 LZ=0
+	kv get alarm alarm AL || AL=-600
+	kv get alarm low LOW; kv get alarm high HIGH; kv get alarm fade FADE
+	kv get alarm stay STAY
+	# a level changed while lit at it: applied now
+	[ "$LOW/$HIGH" = "$OLH" ] || { ((LS==1 || LS==3)) && NL=$LS; OLH=$LOW/$HIGH; }
+	kv get alarm tz TZ; LD=0 LZ=0
 }
 # the lamp to NL: 0 off, 1 low, 2 sunrise, 3 high, 4 fading out; the
 # fades run in the background along a square law, as the eye wants
 lset() {
- # relit at a changed level: its time keeps running (stay, fades)
- ((NL!=LS)) && LT=$MS
- LS=$NL NL=-1
- case $LS in
- 0) pwm $LP 200 0 ;;
- 1) pwm $LP 200 $LOW ;;
- 2) pwm fade -q $LP $FADE $HIGH ;;
- 3) pwm $LP 200 $HIGH ;;
- 4) pwm fade -q $LP $FADE 0 ;;
- esac
+	# relit at a changed level: its time keeps running (stay, fades)
+	((NL!=LS)) && LT=$MS
+	LS=$NL NL=-1
+	case $LS in
+	0) pwm $LP 200 0 ;;
+	1) pwm $LP 200 $LOW ;;
+	2) pwm fade -q $LP $FADE $HIGH ;;
+	3) pwm $LP 200 $HIGH ;;
+	4) pwm fade -q $LP $FADE 0 ;;
+	esac
 }
 # the end of a fade, of the full light
 lvl() {
- d:=MS-LT
- ((LS==2 && d>=FADE)) && { LS=3; LT:=LT+FADE; d:=d-FADE; }
- ((LS==3 && d>=STAY)) && NL=4 && return
- ((LS==4 && d>=FADE)) && { LS=0; LT=$MS; }
+	d:=MS-LT
+	((LS==2 && d>=FADE)) && { LS=3; LT:=LT+FADE; d:=d-FADE; }
+	((LS==3 && d>=STAY)) && NL=4 && return
+	((LS==4 && d>=FADE)) && { LS=0; LT=$MS; }
 }
 ahm() { ((AL>=0)) && AH:=AL/60 || AH:=-((59-AL)/60); AM:=AL-AH*60; }
 # back to the clock, saving what changed
@@ -50,89 +50,90 @@ leave() { ((CHG&1)) && kv set alarm alarm $AL; ((CHG&2)) && kv set alarm tz "$TZ
 # buttons: what each does on each screen (one function, no deeper calls
 # than ahm: every call level costs ~1.4 kB of stack)
 btn() {
- # a repeat only from a button that repeats, and where it does something
- # (button 1 in the alarm and time zone menus): else a redraw for nothing
- [ $2 = repeat ] && ((R$1==0 || SCR==0 || SCR==3)) && return
- LE=$MS DIRTY=1
- case $SCR:$1:$2 in
- 0:1:short) ((LS==0)) && NL=1 || { ((LS==1)) && NL=0 || { ((LS<4)) && NL:=LS+1 || NL=0; }; } ;;
- 0:1:long) ((LS<2)) && NL=2 || { ((LS<4)) && NL:=LS+1 || NL=0; } ;;
- # the alarm menu shows the alarm as saved now, telnet's change included
- 0:2:short) SCR=1 DIG=1; kv get alarm alarm AL ;;
- 0:2:long) SCR=2 ;;
- 1:1:*) ahm
-    if ((DIG==1)); then
-     if ((AH==-10)); then AH=0; elif ((AH<0)); then AH:=-AH; else AH+=10; fi
-     if ((AH==30)); then AH=-10; elif ((AH>23)); then AH:=-(AH%10); fi
-    elif ((DIG==2)); then
-     if ((AH<0)); then AH:=AH-1; ((AH<-10)) && AH+=10; else AH+=1; ((AH==24)) && AH=0; fi
-    fi
-    ((DIG==4)) && AM+=10; ((DIG==5)) && AM+=1; ((AM>59)) && AM-=60
-    AL:=AH*60+AM; CHG:=CHG|1 ;;
- 1:2:short) ((DIG<=1)) && DIG=5 || { ((DIG==4)) && DIG=2 || DIG:=DIG-1; } ;;
- 1:2:long|2:2:long|3:2:short) leave ;;
- 2:1:*) TZH+=1; ((TZH>14)) && TZH=-12
-    ((TZH>0)) && TZ=UTC-$TZH || TZ=UTC+$((-TZH)); CHG:=CHG|2 ;;
- # the address and the telnet password where esh keeps it (no $(..): a
- # stack level less)
- 2:2:short) SCR=3; kv get esh telnet_pw PW || PW=-; ip >/dev/null 2>&1 || IP="no Wi-Fi" ;;
- esac
+	# a repeat only from a button that repeats, and where it does something
+	# (button 1 in the alarm and time zone menus): else a redraw for nothing
+	[ $2 = repeat ] && ((R$1==0 || SCR==0 || SCR==3)) && return
+	LE=$MS DIRTY=1
+	case $SCR:$1:$2 in
+	0:1:short) ((LS==0)) && NL=1 || { ((LS==1)) && NL=0 || { ((LS<4)) && NL:=LS+1 || NL=0; }; } ;;
+	0:1:long) ((LS<2)) && NL=2 || { ((LS<4)) && NL:=LS+1 || NL=0; } ;;
+	# the alarm menu shows the alarm as saved now, telnet's change included
+	0:2:short) SCR=1 DIG=1; kv get alarm alarm AL ;;
+	0:2:long) SCR=2 ;;
+	1:1:*)
+		ahm
+		if ((DIG==1)); then
+			if ((AH==-10)); then AH=0; elif ((AH<0)); then AH:=-AH; else AH+=10; fi
+			if ((AH==30)); then AH=-10; elif ((AH>23)); then AH:=-(AH%10); fi
+		elif ((DIG==2)); then
+			if ((AH<0)); then AH:=AH-1; ((AH<-10)) && AH+=10; else AH+=1; ((AH==24)) && AH=0; fi
+		fi
+		((DIG==4)) && AM+=10; ((DIG==5)) && AM+=1; ((AM>59)) && AM-=60
+		AL:=AH*60+AM; CHG:=CHG|1 ;;
+	1:2:short) ((DIG<=1)) && DIG=5 || { ((DIG==4)) && DIG=2 || DIG:=DIG-1; } ;;
+	1:2:long|2:2:long|3:2:short) leave ;;
+	2:1:*) TZH+=1; ((TZH>14)) && TZH=-12
+	       ((TZH>0)) && TZ=UTC-$TZH || TZ=UTC+$((-TZH)); CHG:=CHG|2 ;;
+	# the address and the telnet password where esh keeps it (no $(..): a
+	# stack level less)
+	2:2:short) SCR=3; kv get esh telnet_pw PW || PW=-; ip >/dev/null 2>&1 || IP="no Wi-Fi" ;;
+	esac
 }
 draw() {
- # 2: only the colon blinks, its cell alone is sent (less I2C, less flicker)
- if ((DIRTY==2)); then DIRTY=0; ((SEC%2)) && c=" " || c=":"; disp seg7 65 0 "$c"; return; fi
- DIRTY=0
- # drawn in memory, then sent at once: no blank frame in between
- disp hold
- disp clear
- case $SCR in
- 0) ((YEAR>=2024)) && c=$((WDAY+1)) || c=" "
-    H=$HOUR M=$MIN; ((HOUR<10)) && H=0$H; ((MIN<10)) && M=0$M
-    ((SEC%2)) && t="$H $M" || t="$H:$M"
-    ((YEAR>=2024)) || t="-- --"
-    disp seg7 0 0 "$c  $t" ;;
- # numbers padded by hand: a $(printf) costs a call level of stack
- 1) ahm; ((AH<0)) && t="-$(((10-AH)%10))" || { t=$AH; ((AH<10)) && t=0$t; }
-    m=$AM; ((AM<10)) && m=0$m
-    disp seg7 -u $((DIG-1)) 0 0 "$t:$m" ;;
- 2) t=$TZH; ((TZH>=0 && TZH<10)) && t=0$t; disp seg7 0 0 "$t" ;;
- # the address to telnet to, then the password: in 8x8 on two lines
- # when longer than one of 8x16
- 3) disp text 0 0 "$IP"
-    if ((${#PW}<=16)); then disp text 0 16 "$PW"
-    else disp font 8; disp text 0 16 "${PW:0:16}"; disp text 0 24 "${PW:16:16}"; disp font 16
-    fi ;;
- esac
- disp show
+	# 2: only the colon blinks, its cell alone is sent (less I2C, less flicker)
+	if ((DIRTY==2)); then DIRTY=0; ((SEC%2)) && c=" " || c=":"; disp seg7 65 0 "$c"; return; fi
+	DIRTY=0
+	# drawn in memory, then sent at once: no blank frame in between
+	disp hold
+	disp clear
+	case $SCR in
+	0) ((YEAR>=2024)) && c=$((WDAY+1)) || c=" "
+	   H=$HOUR M=$MIN; ((HOUR<10)) && H=0$H; ((MIN<10)) && M=0$M
+	   ((SEC%2)) && t="$H $M" || t="$H:$M"
+	   ((YEAR>=2024)) || t="-- --"
+	   disp seg7 0 0 "$c  $t" ;;
+	# numbers padded by hand: a $(printf) costs a call level of stack
+	1) ahm; ((AH<0)) && t="-$(((10-AH)%10))" || { t=$AH; ((AH<10)) && t=0$t; }
+	   m=$AM; ((AM<10)) && m=0$m
+	   disp seg7 -u $((DIG-1)) 0 0 "$t:$m" ;;
+	2) t=$TZH; ((TZH>=0 && TZH<10)) && t=0$t; disp seg7 0 0 "$t" ;;
+	# the address to telnet to, then the password: in 8x8 on two lines
+	# when longer than one of 8x16
+	3) disp text 0 0 "$IP"
+	   if ((${#PW}<=16)); then disp text 0 16 "$PW"
+	   else disp font 8; disp text 0 16 "${PW:0:16}"; disp text 0 24 "${PW:16:16}"; disp font 16
+	   fi ;;
+	esac
+	disp show
 }
 tick() {
- # TZH: the hours east of UTC, for the time zone menu
- date -v; TZH:=TZOFF/3600
- if ((SEC!=OS)); then
-  OS=$SEC
-  ((SCR==0)) && { m:=HOUR*60+MIN; ((m==OM && DIRTY==0)) && DIRTY=2 || DIRTY=1; OM=$m; ((SEC==0)) && LD=1 || LZ=1; }
- fi
- ahm
- if ((YEAR>=2024 && HOUR==AH && MIN==AM && SEC<2)); then ((F==0 && LS==0)) && NL=2; F=1; else F=0; fi
- i:=MS-LE
- ((SCR==3 && i>=30000 || SCR!=0 && i>=60000)) && leave && DIRTY=1
- ((NL<0)) && lvl
+	# TZH: the hours east of UTC, for the time zone menu
+	date -v; TZH:=TZOFF/3600
+	if ((SEC!=OS)); then
+		OS=$SEC
+		((SCR==0)) && { m:=HOUR*60+MIN; ((m==OM && DIRTY==0)) && DIRTY=2 || DIRTY=1; OM=$m; ((SEC==0)) && LD=1 || LZ=1; }
+	fi
+	ahm
+	if ((YEAR>=2024 && HOUR==AH && MIN==AM && SEC<2)); then ((F==0 && LS==0)) && NL=2; F=1; else F=0; fi
+	i:=MS-LE
+	((SCR==3 && i>=30000 || SCR!=0 && i>=60000)) && leave && DIRTY=1
+	((NL<0)) && lvl
 }
 # the board checked once, rather than errors at every turn
 main() {
- button add $B1,$B2 || { echo "alarm: cannot follow buttons $B1,$B2" >&2; return 1; }
- oled >/dev/null 2>&1 || { echo "alarm: no OLED in this firmware (espux board > SSD1306)" >&2; return 1; }
- DIRTY=1
- while true; do
-  button wait $B1,$B2 100 && btn $((PIN==B1?1:2)) $EVENT
-  tick
-  # once a second (LD/LZ, cleared below) until Wi-Fi is up
-  ((NIP && (LD || LZ))) && ip >/dev/null 2>&1 && echo "alarm: telnet $IP, password $PW" && NIP=0
-  ((LZ)) && LZ=0 && kv get alarm tz TZ
-  ((LD)) && load
-  ((NL>=0)) && lset
-  ((DIRTY)) && draw
- done
+	button add $B1,$B2 || { echo "alarm: cannot follow buttons $B1,$B2" >&2; return 1; }
+	oled >/dev/null 2>&1 || { echo "alarm: no OLED in this firmware (espux board > SSD1306)" >&2; return 1; }
+	DIRTY=1
+	while true; do
+		button wait $B1,$B2 100 && btn $((PIN==B1?1:2)) $EVENT
+		tick
+		# once a second (LD/LZ, cleared below) until Wi-Fi is up
+		((NIP && (LD || LZ))) && ip >/dev/null 2>&1 && echo "alarm: telnet $IP, password $PW" && NIP=0
+		((LZ)) && LZ=0 && kv get alarm tz TZ
+		((LD)) && load
+		((NL>=0)) && lset
+		((DIRTY)) && draw
+	done
 }
 # every setting preset when missing, so that "kv list alarm" shows them
 # all: the alarm off, the board's own time zone (UTC if none), the lamp
