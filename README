@@ -83,9 +83,10 @@ telnet_pw: "kv get esh telnet_pw" shows it) and the
 Wi-Fi network ("wifi connect ssid password" remembers it).
 
 Updating the clock from telnet (B): "ps" lists the shells, the clock
-being the console's at boot (0) or a "bg" one; stop it, fetch the new
-script, start it again in the background, where it outlives the telnet
-session:
+being the console's at boot (0) or a "bg" one; stop it (the console then
+gets a new shell, all the clock held freed), fetch the new script, start
+it again in the background, where it outlives the telnet session (or
+"reboot" to have it on the console again):
   ps
   kill 0
   http recv http://192.168.1.10:8000/alarm alarm

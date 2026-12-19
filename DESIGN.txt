@@ -34,7 +34,9 @@ esh/  option B, the one in use:
                 functions, then the settings, then the loop inlined at
                 its end. ~5 kB, esh limit 8 kB on 8266
      autorun    "exec alarm" (the program in place of autorun, at its
-                level: "alarm" alone costs one more; keep it)
+                level: "alarm" alone costs one more; keep it). esh
+                exec's it in place of the console's first shell at
+                boot (esh c982be2); no "profile" needed
      debug      ". debug": held (press durations, reads `button` state,
                 safe while clock runs), events (button wait; stop clock)
      test/build-esh.sh  Unix esh, 32-bit (-m32 -Os), 8266 limits, source
@@ -126,7 +128,7 @@ second only there (before b023b91 the check sat at the loop top, where
 they are always cleared, and never fired). Tests stub `ip` ($WIFI).
 The program checks once, before its loop: button add 12,13 (idempotent;
 works even if esh's ESH_BUTTONS setting is empty), else one message,
-exit 1 (from autorun, the console then shows its prompt). `oled`: only
+exit 1 (from autorun, a new console shell then shows its prompt). `oled`: only
 status 127 (no command in the firmware) exits; a panel not answering
 (status 1) warns, runs without it (NOL=1) and is probed again at each
 minute (d2ae7af): a missed probe at power-up must not cost the alarm.
@@ -153,7 +155,11 @@ Long-run review (2026-12-19), what was checked and what to keep:
     telnet client held the only session until restart), esh 14a2ef6 (a
     lost connection stops what its session runs, as ^C).
   - From telnet (esh a3f0fac): "ps" shows the console's shell running
-    the program, "kill 0" stops it. Restart it detached from the
+    the program, "kill 0" stops it. Since esh b56c7d7/c982be2 "exec"
+    ends its shell and the console makes a new one: the clock's
+    functions and variables (6-7 kB) no longer stay behind in the
+    console's shell after the kill, which left too little memory for
+    the restart (20 kB free). Restart it detached from the
     session with "exec alarm &" (esh e2873d5): a shell of its own in a
     task of its own, input and output closed, "ps" shows it as "bg",
     "kill n" stops it, at most 2 such jobs on the 8266. It survives the
