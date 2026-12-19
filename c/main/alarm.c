@@ -9,8 +9,9 @@
  *     (appli.lua added one more hour)
  *   - the alarm time is saved (appli.lua lost it at each restart), and
  *     the settings are read again while the clock runs
- *   - the time zone screen's short press shows the telnet password, the
- *     next one goes back to the clock; settings screens time out
+ *   - the time zone screen's short press shows the board's address and
+ *     the telnet password, the next one goes back to the clock; settings
+ *     screens time out
  *   - the clock's colon blinks every second
  */
 #include <math.h>
@@ -257,6 +258,7 @@ int alarm_draw(struct alarm *al, struct ux_fb *f, int force)
 {
 	struct ux_seg7_dim d;
 	char buf[24];
+	const char *p;
 	int ah, ul = -1;
 
 	if (!al->dirty && !force)
@@ -290,25 +292,20 @@ int alarm_draw(struct alarm *al, struct ux_fb *f, int force)
 		snprintf(buf, sizeof(buf), "%02d", al->tz_hours);
 		break;
 	case SCR_PASSWD:
-		if (!al->passwd || !*al->passwd)
-			snprintf(buf, sizeof(buf), "-");
-		else if (alarm_seg7_ok(al->passwd))
-			snprintf(buf, sizeof(buf), "%s", al->passwd);
+		/* the address to telnet to, then the password: in 8x8 on two
+		 * lines when longer than one of 8x16
+		 */
+		p = al->ip ? al->ip : "no Wi-Fi";
+		ux_gfx_text(f, 0, 0, p, strnlen(p, 16), 0, 16, 1, 1, 0);
+		p = al->passwd && *al->passwd ? al->passwd : "-";
+		if (strlen(p) <= 16)
+			ux_gfx_text(f, 0, 16, p, strlen(p), 0, 16, 1, 1, 0);
 		else {
-			/* in text, 2 lines of 16 */
-			ux_gfx_text(f, 0, 0, al->passwd, strnlen(al->passwd, 16), 0, 16, 1, 1, 0);
-			if (strlen(al->passwd) > 16)
-				ux_gfx_text(f, 0, 16, al->passwd + 16,
-				            strnlen(al->passwd + 16, 16), 0, 16, 1, 1, 0);
-			return 1;
+			ux_gfx_text(f, 0, 16, p, 16, 0, 8, 1, 1, 0);
+			ux_gfx_text(f, 0, 24, p + 16, strnlen(p + 16, 16), 0, 8, 1, 1, 0);
 		}
-		break;
+		return 1;
 	}
 	ux_seg7_str(f, 0, 0, buf, 1, 1, -1, ul);
 	return 1;
-}
-
-int alarm_seg7_ok(const char *s)
-{
-	return strlen(s) <= 9 && strspn(s, "0123456789abcdefhijnpqrtuy-") == strlen(s);
 }

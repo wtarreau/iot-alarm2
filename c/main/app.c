@@ -41,6 +41,7 @@ static struct alarm al;
 static SemaphoreHandle_t lock;          /* al is shared with the shells */
 static char tz[64];                     /* POSIX TZ, "" = UTC */
 static char pw[64];                     /* for the password screen */
+static char ipb[16];                    /* the address above it */
 
 static struct ux_oled oled;
 static struct ux_fb fb;
@@ -162,6 +163,7 @@ static void apply(int r)
 		if (ux_kv_get("esh", "telnet_pw", pw, sizeof(pw)) != UX_OK)
 			pw[0] = 0;
 		al.passwd = pw;
+		al.ip = ux_net_ip(1) ? ux_ip_str(ipb, ux_net_ip(1)) : NULL;
 	}
 }
 
@@ -262,7 +264,8 @@ static void clock_loop(void)
 			if (lvl != last_lvl && ux_pwm(CONFIG_ALARM_PWM, PWM_HZ, lvl) == UX_OK)
 				last_lvl = lvl;
 			if (!ip_shown && ux_net_ip(1)) {
-				printf("alarm: telnet %s\n", ux_ip_str(t, ux_net_ip(1)));
+				printf("alarm: telnet %s, password %s\n", ux_ip_str(t, ux_net_ip(1)),
+				       pw[0] ? pw : "-");
 				ip_shown = 1;
 			}
 		}

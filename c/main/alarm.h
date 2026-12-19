@@ -20,6 +20,7 @@
  *   timezone  +1 hour, -12..+14 (repeats)   short: telnet password
  *                                           long: save, back to clock
  *   password  -                             short: back to clock
+ *   (the board's address, then the telnet password)
  *
  * Every setting screen goes back to the clock after a while without any
  * press (the password one sooner), saving what was changed.
@@ -47,7 +48,9 @@ enum { SCR_CLOCK, SCR_ALARM, SCR_TZ, SCR_PASSWD };
 #define AL_LOAD_TZ    0x08      /* read the time zone setting again */
 #define AL_LOAD_ALL   0x10      /* read every setting again */
 #define AL_LOAD_ALARM 0x20      /* read the alarm setting again */
-#define AL_LOAD_PW    0x40      /* read the telnet password into passwd */
+#define AL_LOAD_PW    0x40      /* read the telnet password into passwd,
+                                 * the board's address into ip
+                                 */
 
 struct alarm {
 	/* settings (alarm_init()'s defaults, then the glue's) */
@@ -62,6 +65,7 @@ struct alarm {
 	                         * sets it at each tick
 	                         */
 	const char *passwd;     /* shown by the password screen, or NULL */
+	const char *ip;         /* above it, or NULL: no Wi-Fi */
 
 	/* state */
 	int light;              /* LS_* */
@@ -108,11 +112,5 @@ float alarm_level(struct alarm *al, unsigned long now);
  * (then in full); returns 1 if something was drawn
  */
 int alarm_draw(struct alarm *al, struct ux_fb *f, int force);
-
-/* 1 if s can be shown in 7 segments on the screen: at most 9 of
- * 0-9 abcdefhijnpqrtuy - (others missing or looking alike); the
- * password screen writes it in text otherwise
- */
-int alarm_seg7_ok(const char *s);
 
 #endif
