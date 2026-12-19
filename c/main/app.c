@@ -218,6 +218,8 @@ static void clock_loop(void)
 {
 	static struct ux_deb b[2];
 	static const int pins[2] = { CONFIG_ALARM_BTN1, CONFIG_ALARM_BTN2 };
+	/* which buttons repeat when held: button 1, to step digits */
+	static const int repeats[2] = { 1, 0 };
 	unsigned long now, next = 0;
 	int i, wd, h, m, s, ip_shown = 0;
 	float lvl, last_lvl = -1;
@@ -230,6 +232,8 @@ static void clock_loop(void)
 		/* taps between two polls caught by interrupt, as esh does */
 		ux_pin_latch(pins[i], UX_FALL);
 		ux_deb_init(&b[i], 0);
+		if (!repeats[i])
+			b[i].repeat_ms = 0;
 	}
 	for (;;) {
 		now = ux_ms();

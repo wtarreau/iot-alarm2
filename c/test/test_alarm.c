@@ -249,6 +249,17 @@ static void test_reload(void)
 	r = alarm_tick(&al, 2, 7, 30, 2, 5000);
 	r |= alarm_tick(&al, 2, 7, 31, 0, 60000);
 	CHECK(al.screen == SCR_TZ && r == 0, "none in a menu %d", r);
+
+	/* repeats where they do nothing: no redraw (no flicker while held) */
+	hold(&al, 2, 0, 6000);
+	al.dirty = 0;
+	alarm_button(&al, 2, UX_DEB_REPEAT, 7200);
+	alarm_button(&al, 1, UX_DEB_REPEAT, 7400);
+	CHECK(al.screen == SCR_CLOCK && !al.dirty, "repeats ignored on the clock %d", al.dirty);
+	alarm_button(&al, 1, UX_DEB_LONG, 8000);
+	al.dirty = 0;
+	alarm_button(&al, 1, UX_DEB_REPEAT, 8200);
+	CHECK(al.light == LS_SUNRISE && !al.dirty, "button 1 held: sunrise, then nothing");
 }
 
 static void test_tz_passwd(void)

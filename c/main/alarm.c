@@ -171,6 +171,12 @@ int alarm_button(struct alarm *al, int btn, enum ux_deb_event ev, unsigned long 
 	/* esh's events only: short (at the release), long, repeat */
 	if (ev != UX_DEB_RELEASE && ev != UX_DEB_LONG && ev != UX_DEB_REPEAT)
 		return 0;
+	/* repeats only step button 1's menus: elsewhere they would only
+	 * redraw the screen, flickering while held
+	 */
+	if (ev == UX_DEB_REPEAT &&
+	    (btn != 1 || (al->screen != SCR_ALARM && al->screen != SCR_TZ)))
+		return 0;
 	al->last_ev = now;
 	switch (al->screen) {
 	case SCR_CLOCK:
