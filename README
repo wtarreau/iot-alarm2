@@ -18,6 +18,10 @@ Wemos D1 mini labels for reference):
   GPIO13 (D7)  button 2     to GND, internal pull-up: menus
   GPIO14 (D5)  lamp         PWM at 200 Hz, high = lit, to the lamp's driver
   GPIO2  (D4)  board LED    not used (lit at 0)
+  GPIO16 (D0)  to RST       through 1 kOhm, only for esh's "deepsleep"
+                            (the clock does not use it): with a plain
+                            wire the ESP8285 woke up but hung in its ROM
+                            ("ets_main.c" at 74880 baud)
 
 Holding button 1 at power-up skips B's autorun (iot-core's recovery()).
 GPIO14 floats from reset until the firmware drives it low: the lamp's
