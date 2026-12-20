@@ -13,4 +13,4 @@ SRC=$(make -s --no-print-directory --eval 'esh-src: ; @echo $(CORE_SRC) $(UNIX_S
       esh-src ESPUX="$E") || exit 1
 cc -m32 -Os -g -w -Wl,--wrap=esh_new -Iinclude -I"$E/include" \
    -DESH_LINE_MAX=128 -DESH_HIST_SIZE=512 -DESH_MAX_DEPTH=8 -DESH_MAX_NEST=16 \
-   -DESH_CAPTURE_MAX=2048 -DESH_SCRIPT_MAX=8192 -DESH_MAX_FD=6 -DESH_MAX_BG=2 -pthread -o "$OUT" $SRC "$WRAP"
+   -DESH_CAPTURE_MAX=2048 -DESH_SCRIPT_MAX=8192 -DESH_MAX_FD=6 -DESH_MAX_BG=2 -o "$OUT" $SRC "$WRAP"
