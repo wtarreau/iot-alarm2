@@ -136,6 +136,8 @@ kv_load low LOW 50
 kv_load high HIGH 100
 kv_load fade FADE 30000
 kv_load stay STAY 1800000
+# only needed here: a function stays in memory until removed
+unset -f kv_load
 load
 NL=0; lset
 # for telnet: the address and the password now, or the address once
