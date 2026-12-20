@@ -16,7 +16,7 @@ FAILS=0
 # boot: BOOT="alarm" sh stack.sh shows what a level more costs
 BOOT=${BOOT:-exec alarm}
 measure() {
-	sed -e 's/\bpwm /: /g; s/oled >\/dev\/null 2>&1/:/' \
+	sed -e 's/\bpwm /: /g; s/oled \(contrast \$CT \)\{0,1\}>\/dev\/null 2>&1/:/' \
 	    -e 's/button add \$B1,\$B2/:/' \
 	    -e "s/button wait \\\$B1,\\\$B2 100 && btn \\\$((PIN==B1?1:2)) \\\$EVENT/$1/" \
 	    -e 's/while true; do/K=0; while ((K++<4)); do/' ../../alarm > alarm

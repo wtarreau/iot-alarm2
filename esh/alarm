@@ -26,6 +26,9 @@ load() {
 	# a level changed while lit at it: applied now
 	[ "$LOW/$HIGH" = "$OLH" ] || { ((LS==1 || LS==3)) && NL=$LS; OLH=$LOW/$HIGH; }
 	kv get alarm tz TZ; LD=0 LZ=0
+	# the panel's contrast when changed, again while it does not answer
+	kv get alarm contrast CT
+	[ "$CT" = "$OCT" ] || { oled contrast $CT >/dev/null 2>&1 && OCT=$CT; }
 }
 # the lamp to NL: 0 off, 1 low, 2 sunrise, 3 high, 4 fading out; the
 # fades run in the background along a square law, as the eye wants
@@ -136,6 +139,7 @@ kv_load low LOW 50
 kv_load high HIGH 100
 kv_load fade FADE 30000
 kv_load stay STAY 1800000
+kv_load contrast CT 50
 # only needed here: a function stays in memory until removed
 unset -f kv_load
 load
@@ -159,7 +163,8 @@ while true; do
 	# once a second (LD/LZ, cleared below) until Wi-Fi is up
 	((NIP && (LD || LZ))) && ip >/dev/null 2>&1 && echo "alarm: telnet $IP, password $PW" && NIP=0
 	((LZ)) && LZ=0 && kv get alarm tz TZ
-	((NOL && LD)) && oled >/dev/null 2>&1 && NOL=0 DIRTY=1
+	# back after a power loss: its contrast is set again by load
+	((NOL && LD)) && oled >/dev/null 2>&1 && NOL=0 DIRTY=1 OCT=
 	((LD)) && load
 	((NL>=0)) && lset
 	((DIRTY)) && draw

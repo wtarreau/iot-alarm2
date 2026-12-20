@@ -73,9 +73,9 @@ pwm() {
   P0=$P1 PMS=0 PQ=0
  fi
 }
-# oled: the panel answers from OLEDAT (ms of NOW)
-OLEDAT=0
-oled() { ((NOW>=OLEDAT)); }
+# oled: the panel answers from OLEDAT (ms of NOW), its contrast in CTS
+OLEDAT=0 CTS=none
+oled() { ((NOW>=OLEDAT)) || return 1; [ "$1" != contrast ] || CTS=$2; }
 # ip: the board's address from WIFI (ms of NOW, -1: never)
 WIFI=-1
 ip() { ((WIFI>=0 && NOW>=WIFI)) || return 1; IP=192.168.1.42; echo $IP; }
@@ -109,10 +109,15 @@ kv get alarm low l; kv get alarm high h; kv get alarm fade f
 kv get alarm alarm a; kv get alarm tz z; [ "$z" = UTC-1 ] && ok=1 || ok=0
 kv get alarm stay st
 check "LS==0 && D==0 && TZH==1 && AL==-600" "idle at start, lamp off, no settings"
-check "a==-600 && ok && l==50 && h==100 && f==30000 && st==1800000" "all settings preset in kv: $a $z $l $h $f $st"
+kv get alarm contrast ct
+check "a==-600 && ok && l==50 && h==100 && f==30000 && st==1800000 && ct==50" "all settings preset in kv: $a $z $l $h $f $st $ct"
+check "CTS==50" "the panel's contrast set at start ($CTS)"
+# a new contrast: applied at the next minute
+kv set alarm contrast 10
 # button 1: low, again: off
 Q="$(at 06:44:59.7):12:short"; END=$(at 06:45:00); main
 check "LS==1 && D==5000" "low (50 %)"
+check "CTS==10" "contrast 10 from kv at the minute ($CTS)"
 Q="$(at 06:45:00.2):12:short"; END=$(at 06:45:00.5); main
 check "LS==0 && D==0" "off again"
 check "NIP==0" "Wi-Fi up: the address said at the next second ($IP)"
@@ -247,6 +252,7 @@ true() {
  ((SCR==0 && OM==6*60+45)) && echo "ok   autorun: the clock ran" || echo "FAIL autorun"
  ((NIP==0)) && echo "ok   autorun: Wi-Fi up, the address said at once" || echo "FAIL autorun: address"
  ((NOL==0)) && echo "ok   autorun: a late OLED found at the next minute" || echo "FAIL autorun: OLED ($NOL)"
+ ((CTS==50)) && echo "ok   autorun: its contrast set once found" || echo "FAIL autorun: contrast ($CTS)"
  disp output close
  return 1
 }

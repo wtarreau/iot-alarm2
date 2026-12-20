@@ -197,6 +197,12 @@ while in a menu (menu edits must not be clobbered).
   high   100      same units
   fade   30000    ms, both sunrise and fade out
   stay   1800000  ms at the top
+  contrast 50     OLED, 0-100 (oled contrast; 50 = the driver's own
+                  0x7f at init, so unchanged by default; the Lua set 0).
+                  Applied by load() when it differs from OCT; OCT stays
+                  unset while the panel does not answer (retried each
+                  minute), cleared when a late or repowered panel is
+                  found (it starts again at 0x7f).
 esh's own: namespace esh key telnet_pw, Wi-Fi (wifi connect). esh/alarm
 reads the password with "kv get esh telnet_pw PW" (the key is stable;
 no $(..), so no stack level). esh's command for it is

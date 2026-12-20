@@ -57,6 +57,8 @@ menu reads alarm when it opens, so it shows a change made just before:
   fade   30000  the sunrise's and the fade out's time, in ms
   stay   1800000  how long the light stays at the top after a sunrise,
                 in ms (30 min), before fading out
+  contrast 50   the OLED's contrast, 0 to 100 (0 may leave it dark):
+                applied at the next minute, as the others
 
 About tz: it is the POSIX TZ format, the one Linux reads in $TZ. Central
 Europe, for example:
