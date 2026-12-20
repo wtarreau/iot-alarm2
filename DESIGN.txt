@@ -174,9 +174,11 @@ Long-run review (2026-12-19), what was checked and what to keep:
     board showed 6.3k of 10k for the console running the clock).
   - RAM held by the running clock: esh 765fe82 gives back the script's
     text as it runs (512 bytes at a time), leaving about its loop (~900
-    bytes) of the 7 kB file; esh 1c905ef keeps functions without their
-    comments (3091 bytes instead of 3960). Functions stay for good: one
-    only used at startup is better inline, or "unset -f" after use.
+    bytes) of the 7 kB file; esh 7bcf0bb (ESH_COMPACT, on for the
+    ESP8266) loads it without comments and unneeded blanks as the
+    parser finds them, 3767 bytes of 7130, so that functions hold 2648
+    bytes instead of 3960. Functions stay for good: one only used at
+    startup is better inline, or "unset -f" after use (kv_load is).
 
 == kv namespace "alarm" (../README lists them) ==
 All preset at boot when missing: every key in use must show in
