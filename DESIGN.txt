@@ -160,8 +160,8 @@ Long-run review (2026-12-19), what was checked and what to keep:
     functions and variables (6-7 kB) no longer stay behind in the
     console's shell after the kill, which left too little memory for
     the restart (20 kB free). The update is "http recv URL alarm; kill
-    -HUP n" (esh 5d0b12f, n the console's id from "ps", 0 at boot, a
-    new one at each new shell): the console's shell ends and the new
+    -HUP 1" (esh 5d0b12f; the console is always process 1 since esh
+    7416c04): the console's shell ends and the new
     one runs autorun again, the clock back in the console's task at no
     extra cost (17 kB free with a telnet session open). "exec alarm &"
     also works (a task of its own, "bg" in "ps") but costs a second
@@ -170,7 +170,13 @@ Long-run review (2026-12-19), what was checked and what to keep:
     '. alarm; exec main'", which held the jobs shell.) An "alarm" typed
     in the telnet session itself stops when the connection goes. Since
     esh 37dc921 "ps" also shows how much of its stack each shell ever
-    used: the figure to size CONFIG_ESH_STACK and its 4 kB reserve.
+    used: the figure to size CONFIG_ESH_STACK and its 4 kB reserve (the
+    board showed 6.3k of 10k for the console running the clock).
+  - RAM held by the running clock: esh 765fe82 gives back the script's
+    text as it runs (512 bytes at a time), leaving about its loop (~900
+    bytes) of the 7 kB file; esh 1c905ef keeps functions without their
+    comments (3091 bytes instead of 3960). Functions stay for good: one
+    only used at startup is better inline, or "unset -f" after use.
 
 == kv namespace "alarm" (../README lists them) ==
 All preset at boot when missing: every key in use must show in

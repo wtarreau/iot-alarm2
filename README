@@ -83,12 +83,11 @@ telnet_pw: "kv get esh telnet_pw" shows it) and the
 Wi-Fi network ("wifi connect ssid password" remembers it).
 
 Updating the clock from telnet (B): fetch the new script, then hang up
-the console's shell, the clock's: the console makes a new shell, which
-runs autorun again, all the old clock held freed. "ps" gives the
-console's id (0 at boot, a new one after each restart):
+the console's shell, the clock's, always process 1 as init on Unix: the
+console makes a new shell, which runs autorun again, all the old clock
+held freed:
   http recv http://192.168.1.10:8000/alarm alarm
-  ps
-  kill -HUP 0
+  kill -HUP 1
 "exec alarm &" would run it in the background instead, but its task's
 stack takes 10 kB more, which the ESP8285 cannot spare with a telnet
 session open.
