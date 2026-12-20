@@ -2,8 +2,9 @@
 #   held     how long each press lasts, and whether that counts as short
 #            (under 1 s) or long; safe while the clock runs. ^C ends.
 #   events   the events the clock receives: short, long, repeat. Stop
-#            the clock first (^C on the console; "exec alarm &" restarts
-#            it), or the two would take each other's presses. ^C ends.
+#            the clock first (^C on the console; "kill -HUP" of the
+#            console's shell restarts it), or the two would take each
+#            other's presses. ^C ends.
 B1=12 B2=13
 held() {
  echo "press the buttons (^C ends)"

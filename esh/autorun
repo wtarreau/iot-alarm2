@@ -1,6 +1,6 @@
 # esh runs this in place of the console's first shell at boot: the
 # alarm clock, until ^C or "kill" (a new shell then gives the prompt,
 # all the clock held freed). "exec" runs the program in place of
-# autorun, at its level: one more level left for nesting. "exec alarm &"
-# from telnet starts it again, in the background.
+# autorun, at its level: one more level left for nesting. "kill -HUP" of
+# the console's shell from telnet runs autorun again.
 exec alarm
