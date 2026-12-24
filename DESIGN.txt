@@ -18,7 +18,7 @@ DESIGN.txt - design notes for iot-alarm2
 
 == Directory structure ==
 c/   option A: C on espux + esh embedded. Fallback. Host tests
-     (make -C c/test: 55 checks, PNGs). Builds with SDK 3.4:
+     (make -C c/test: 59 checks, PNGs). Builds with SDK 3.4:
        cd c && . ~/espressif/esp8266/env.sh &&
        idf.py -B build -D SDKCONFIG=$PWD/build/sdkconfig build
      (SDKCONFIG must be absolute). NOT run on hardware. Brought to
@@ -93,7 +93,10 @@ Screens SCR: 0 clock, 1 alarm set, 2 tz, 3 telnet password.
 Buttons (esh `button wait 12,13 100`, events short|long|repeat):
   clock:  b1 short: off->low, low->off, 2->3->4->off (next stage);
           b1 long: off/low -> sunrise, else next stage; repeat ignored
-          (Lua stepped on repeat; deliberate change).
+          (Lua stepped on repeat; deliberate change). A short or long
+          press from 3 to 4 first sends a 50 ms off pulse, restores high,
+          then starts the fade with `fade`; automatic 3->4 after stay does
+          not pulse. A press while 4 still goes to 0 at once.
           b2 short -> alarm menu (reads kv alarm first); b2 long -> tz.
   alarm:  b1 changes digit DIG (1 tens of h, 2 ones of h, 4 tens of m,
           5 ones of m); b2 short next digit 1->5->4->2->1; b2 long saves

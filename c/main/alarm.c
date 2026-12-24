@@ -22,6 +22,7 @@
 
 #define MENU_TIMEOUT_MS   60000UL
 #define PASSWD_TIMEOUT_MS 30000UL
+#define ACK_MS            50UL
 
 void alarm_init(struct alarm *al)
 {
@@ -51,6 +52,7 @@ void alarm_light_set(struct alarm *al, int state, unsigned long now)
 	al->from = alarm_level(al, now);
 	al->light = state;
 	al->light_t = now;
+	al->ack = 0;
 }
 
 /* from a to b at k (0-1), evenly in the square root: what the eye sees
@@ -68,7 +70,19 @@ static float fade(float a, float b, unsigned long d, unsigned long ms)
 
 float alarm_level(struct alarm *al, unsigned long now)
 {
-	unsigned long d = now - al->light_t;
+	unsigned long d;
+
+	/* a manual full -> fade press first acknowledges with 50 ms off,
+	 * then starts the fade from the top at the end of the pulse
+	 */
+	if (al->ack) {
+		if (now - al->ack_t < ACK_MS)
+			return 0;
+		al->ack = 0;
+		al->light_t = al->ack_t + ACK_MS;
+		al->from = al->high;
+	}
+	d = now - al->light_t;
 
 	/* the next states count from the end of this one, as if the level
 	 * was asked exactly then
@@ -118,6 +132,7 @@ static int leave(struct alarm *al)
 static void clock_b1(struct alarm *al, enum ux_deb_event ev, unsigned long now)
 {
 	int st = al->light;
+	int ack;
 
 	if (ev == UX_DEB_RELEASE)       /* off/low, or the next stage */
 		st = st == LS_OFF ? LS_LOW : st == LS_LOW || st == LS_FADE ? LS_OFF : st + 1;
@@ -125,7 +140,12 @@ static void clock_b1(struct alarm *al, enum ux_deb_event ev, unsigned long now)
 		st = st < LS_SUNRISE ? LS_SUNRISE : st < LS_FADE ? st + 1 : LS_OFF;
 	else
 		return;
+	ack = st == LS_FADE && al->light == LS_HIGH;
 	alarm_light_set(al, st, now);
+	if (ack) {
+		al->ack = 1;
+		al->ack_t = now;
+	}
 }
 
 static void alarm_b1(struct alarm *al)

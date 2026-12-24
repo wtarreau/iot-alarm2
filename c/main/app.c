@@ -247,7 +247,8 @@ static void clock_loop(void)
 			while ((ev = ux_deb_poll(&b[i], lv, now)) != UX_DEB_NONE)
 				apply(alarm_button(&al, i + 1, ev, now));
 		}
-		if ((long)(now - next) >= 0) {
+		int due = (long)(now - next) >= 0;
+		if (due) {
 			next = now + 100;
 			/* the clock is set once SNTP answered (after 2024) */
 			if (esh_port_time() > 1704067200LL) {
@@ -260,14 +261,19 @@ static void clock_loop(void)
 			}
 			al.tz_hours = tz_offset_hours(tz);
 			apply(alarm_tick(&al, wd, h, m, s, now));
-			lvl = alarm_level(&al, now);
-			if (lvl != last_lvl && ux_pwm(CONFIG_ALARM_PWM, PWM_HZ, lvl) == UX_OK)
-				last_lvl = lvl;
 			if (!ip_shown && ux_net_ip(1)) {
 				printf("alarm: telnet %s, password %s\n", ux_ip_str(t, ux_net_ip(1)),
 				       pw[0] ? pw : "-");
 				ip_shown = 1;
 			}
+		}
+		/* during the acknowledgement pulse, do not wait for the 100 ms
+		 * clock turn: off, then restore the top and start the fade
+		 */
+		if (due || al.ack) {
+			lvl = alarm_level(&al, now);
+			if (lvl != last_lvl && ux_pwm(CONFIG_ALARM_PWM, PWM_HZ, lvl) == UX_OK)
+				last_lvl = lvl;
 		}
 		if (have_oled && alarm_draw(&al, &fb, 0))
 			ux_fb_flush(&fb);

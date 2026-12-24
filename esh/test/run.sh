@@ -12,6 +12,7 @@ rm -rf out; mkdir out
 # NC counts the full redraws. The clock at the end of the program runs
 # as main(), called again for each step of the test, the state kept
 sed -e 's/\bMS\b/NOW/g' -e 's/disp clear/disp clear; NC+=1/' \
+    -e 's/sleep 0\.05/NOW+=50/g' \
     -e '/^# ---- the clock/a main() {' -e '/^# ---- the clock/,$s/exit 1;/return 1;/' \
     ../alarm > out/alarm
 echo '}' >> out/alarm
@@ -44,7 +45,7 @@ date() {
 # pwm on pin 14 at 200 Hz, duties in 1/100 %: from P0 at PT to P1 in
 # PMS ms, PQ along a square law; D: the duty at NOW. pwm has its own
 # copy: the real one is a builtin, which nests no deeper
-P0=-1 P1=-1 PT=0 PMS=0 PQ=0 PN=0
+P0=-1 P1=-1 PT=0 PMS=0 PQ=0 PN=0 PWMLOG= POFF=-1 PRESTORE=-1
 duty() {
  e:=NOW-PT
  if ((PMS==0 || e>=PMS)); then D=$P1
@@ -57,6 +58,7 @@ duty() {
 }
 pwm() {
  PN+=1
+ PWMLOG="$PWMLOG $NOW:$*"
  if [ "$1" = fade ]; then
   shift; q=0; [ "$1" = -q ] && { q=1; shift; }
   e:=NOW-PT
@@ -69,6 +71,7 @@ pwm() {
   fi
   P0=$D PT=$NOW PMS=$2 PQ=$q; P1:=$3*100
  else
+  if [ "$3" = 0 ]; then POFF=$NOW; else PRESTORE=$NOW; fi
   case $3 in *us) P1:=${3%us}*2 ;; *) P1:=$3*100 ;; esac
   P0=$P1 PMS=0 PQ=0
  fi
@@ -201,7 +204,7 @@ Q="$(at 06:49:59.5):skip:1400"; END=$(at 06:50:01.5); main
 check "LS==3 && D==6000" "high changed while lit, at 06:50:01 (second 0 missed)"
 # stay 70 s, read at 06:51:00: the top (since 06:49:10) ends, fading out
 Q="$(at 06:50:30):kv:stay=70000"; END=$(at 06:51:00.5); main
-check "LS==4" "stay 70 s: fading out after 70 s at the top ($LS)"
+check "LS==4 && ACK==0" "stay 70 s: fading out after 70 s at the top, no pulse ($LS)"
 END=$(at 06:51:11); main
 check "LS==0 && D==0" "faded out after stay"
 kv set alarm stay 1800000
@@ -217,8 +220,15 @@ check "LS==2" "alarm from telnet: sunrise at 06:52:00 ($LS)"
 # button 1 during the sunrise: at the top at once, the fade stopped
 Q="$(at 06:52:03):12:short"; END=$(at 06:52:03.3); main
 check "LS==3 && D==6000 && PMS==0" "button 1 in the sunrise: high at once, fade cancelled"
-# twice more: fading out, then off at once, that fade stopped too
-Q="$(at 06:52:03.5):12:short $(at 06:52:08):12:short"; END=$(at 06:52:08.3); main
+# full -> fade: a 50 ms off pulse, then full and the configured fade
+PWMLOG=; POFF=-1 PRESTORE=-1; Q="$(at 06:52:03.5):12:short"; END=$(at 06:52:03.6); main
+case "$PWMLOG" in
+  *"14 200 0 "*"14 200 $HIGH "*"fade -q 14 $FADE 0"*) ok=1 ;;
+  *) ok=0 ;;
+esac
+check "ok && LS==4 && PMS==$FADE && POFF>=0 && PRESTORE-POFF==50" "full -> fade: 50 ms off pulse, then fade from full ($PWMLOG)"
+# a second press during fading still turns it off at once
+Q="$(at 06:52:08):12:short"; END=$(at 06:52:08.3); main
 check "LS==0 && D==0 && PMS==0" "button 1 in the fade out: off at once, fade cancelled"
 # button 2 held out of the alarm menu: its repeats redraw nothing (one
 # redraw to open the menu, one to leave), button 1 held on the clock

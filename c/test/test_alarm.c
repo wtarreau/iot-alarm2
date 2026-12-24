@@ -95,7 +95,8 @@ static void test_light(void)
 	CHECK(near(alarm_level(&al, t + 15000), 25), "half way %f", alarm_level(&al, t + 15000));
 	CHECK(alarm_level(&al, t + 30000) == 100 && al.light == LS_HIGH, "high");
 	CHECK(alarm_level(&al, t + 30000 + 1799999) == 100, "still high");
-	CHECK(near(alarm_level(&al, t + 30000 + 1800000 + 15000), 25), "fade out %f",
+	CHECK(near(alarm_level(&al, t + 30000 + 1800000 + 15000), 25) && !al.ack,
+	      "automatic fade out has no acknowledgement %f",
 	      alarm_level(&al, t + 30000 + 1800000 + 15000));
 	CHECK(alarm_level(&al, t + 30000 + 1800000 + 30000) == 0 && al.light == LS_OFF, "done");
 
@@ -117,7 +118,12 @@ static void test_light(void)
 	click(&al, 1, t + 20000);
 	CHECK(al.light == LS_HIGH && alarm_level(&al, t + 20200) == 100, "cut to high");
 	click(&al, 1, t + 30000);
-	CHECK(al.light == LS_FADE && alarm_level(&al, t + 31000) < 100, "fading");
+	CHECK(al.light == LS_FADE && al.ack && alarm_level(&al, t + 30100) == 0,
+	      "full -> fade acknowledgement off");
+	CHECK(alarm_level(&al, t + 30149) == 0, "acknowledgement pulse lasts 50 ms");
+	CHECK(near(alarm_level(&al, t + 30150), 100) && !al.ack,
+	      "fade restarts from full after pulse");
+	CHECK(alarm_level(&al, t + 31000) < 100, "fading");
 	click(&al, 1, t + 40000);
 	CHECK(al.light == LS_OFF && alarm_level(&al, t + 40100) == 0, "cut off");
 

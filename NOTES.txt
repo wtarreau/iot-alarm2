@@ -120,7 +120,7 @@ keeps that property; option A loses it until compressed OTA exists.
 
   c/main/alarm.[ch]  portable logic (no ESP header): events in, duty
                      and drawing out, AL_* bits for what to save or
-                     read. Host-tested: c/test (make -C c/test: 55
+                     read. Host-tested: c/test (make -C c/test: 59
                      checks, PNGs of each screen in out/)
   c/main/app.c       ESP8266 glue: NVS settings (ux_kv "alarm": B's six
                      keys, preset, read again as B does), Wi-Fi
@@ -362,3 +362,11 @@ buffer and sent once. esh 86d6fb4 adds "disp hold" / "disp show",
 which esh/alarm's draw() now uses: one 128x32 transfer per redraw
 (checked with a fake display logging what is sent; not yet on the
 board, which needs that esh firmware).
+
+2026-12-24: button 1's manual full -> fade transition now acknowledges
+with a 50 ms off pulse, restores the top, then starts the existing
+`fade` decay. Automatic fade-out after `stay` is unchanged, and a press
+during an existing fade still turns the lamp off at once. Implemented
+in esh/alarm and c/main/alarm.c; the C loop services the pulse every
+10 ms. Unix behavior and stack tests pass, C host tests pass (59 checks);
+not run on hardware.

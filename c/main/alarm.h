@@ -22,6 +22,9 @@
  *   password  -                             short: back to clock
  *   (the board's address, then the telnet password)
  *
+ * A short or long press from full to fading first gives a 50 ms off
+ * pulse, then restarts the fade from full; automatic fading does not.
+ *
  * Every setting screen goes back to the clock after a while without any
  * press (the password one sooner), saving what was changed.
  */
@@ -71,6 +74,8 @@ struct alarm {
 	int light;              /* LS_* */
 	unsigned long light_t;  /* when it changed (ms) */
 	float from;             /* the duty then, where a fade starts */
+	int ack;                /* a manual full -> fade press: off pulse */
+	unsigned long ack_t;    /* when that pulse started (ms) */
 	int screen, digit;      /* digit: 1, 2, 4, 5 in "HH:MM" */
 	int dirty;              /* 1: the screen must be drawn again,
 	                         * 2: only the clock's colon changed

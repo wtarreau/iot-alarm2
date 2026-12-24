@@ -13,7 +13,7 @@ B1=12 B2=13 LP=14
 # which buttons repeat when held (esh repeats them all every 200 ms):
 # button 1 does, to step digits, button 2 not
 R1=1 R2=0
-LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OLH= NL=-1 LD=1 LZ=0
+LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OLH= NL=-1 ACK=0 LD=1 LZ=0
 # The board gives each shell 6 kB of stack for nesting: handlers only
 # set NL (the lamp's new state), LD and LZ (settings, tz to read) and
 # DIRTY, and the loop at the end acts on them at its level, nothing
@@ -33,6 +33,9 @@ load() {
 # the lamp to NL: 0 off, 1 low, 2 sunrise, 3 high, 4 fading out; the
 # fades run in the background along a square law, as the eye wants
 lset() {
+	# a manual full -> fade press acknowledges with a 50 ms off pulse;
+	# restore the top before starting the fade from it
+	((NL!=4)) && ACK=0
 	# relit at a changed level: its time keeps running (stay, fades)
 	((NL!=LS)) && LT=$MS
 	LS=$NL NL=-1
@@ -41,7 +44,8 @@ lset() {
 	1) pwm $LP 200 $LOW ;;
 	2) pwm fade -q $LP $FADE $HIGH ;;
 	3) pwm $LP 200 $HIGH ;;
-	4) pwm fade -q $LP $FADE 0 ;;
+	4) ((ACK)) && { pwm $LP 200 0; sleep 0.05; pwm $LP 200 $HIGH; LT=$MS; ACK=0; }
+	   pwm fade -q $LP $FADE 0 ;;
 	esac
 }
 # the end of a fade, of the full light
@@ -86,6 +90,8 @@ btn() {
 	# stack level less)
 	2:2:short) SCR=3; kv get esh telnet_pw PW || PW=-; ip >/dev/null 2>&1 || IP="no Wi-Fi" ;;
 	esac
+	# only a manual full -> fade press gets the acknowledgement pulse
+	((SCR==0 && $1==1 && LS==3 && NL==4)) && ACK=1
 }
 draw() {
 	# 2: only the colon blinks, its cell alone is sent (less I2C, less flicker)
