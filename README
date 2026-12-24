@@ -64,10 +64,13 @@ menu reads alarm when it opens, so it shows a change made just before:
   contrast 50   the OLED's contrast, 0 to 100 (0 may leave it dark):
                 applied at the next minute, as the others
 
-On the clock, a button 1 short or long press that starts fading from full
-brightness first sends a 50 ms off pulse, restores full brightness, then
-fades with `fade`. The automatic fade after `stay` does not pulse; a press
-during an existing fade still turns the light off at once.
+On the clock, a button 1 short press from full brightness starts an
+acknowledged fade-out: 50 ms off, restore full, then fade with `fade`.
+The automatic fade after `stay` does not pulse; a press during an existing
+fade still turns the light off at once. In the shell version, long press
+from off/low starts fade-in, during fade-in restarts it from off, and while
+lit/fading turns the lamp off instantly. The C fallback keeps its previous
+long-press mapping.
 
 About tz: it is the POSIX TZ format, the one Linux reads in $TZ. Central
 Europe, for example:

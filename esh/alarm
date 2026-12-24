@@ -13,11 +13,11 @@ B1=12 B2=13 LP=14
 # which buttons repeat when held (esh repeats them all every 200 ms):
 # button 1 does, to step digits, button 2 not
 R1=1 R2=0
-LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OLH= NL=-1 ACK=0 LD=1 LZ=0
+LS=0 LT=0 SCR=0 DIG=1 DIRTY=1 CHG=0 LE=0 F=0 OS=-1 OM=-1 OLH= NL=-1 RE=0 ACK=0 LD=1 LZ=0
 # The board gives each shell 6 kB of stack for nesting: handlers only
-# set NL (the lamp's new state), LD and LZ (settings, tz to read) and
-# DIRTY, and the loop at the end acts on them at its level, nothing
-# deeper.
+# set NL (the lamp's new state), RE (restart sunrise), LD and LZ
+# (settings, tz to read) and DIRTY, and the loop at the end acts on them
+# at its level, nothing deeper.
 # the settings again at each minute, in case a telnet session changed them
 load() {
 	kv get alarm alarm AL || AL=-600
@@ -36,13 +36,16 @@ lset() {
 	# a manual full -> fade press acknowledges with a 50 ms off pulse;
 	# restore the top before starting the fade from it
 	((NL!=4)) && ACK=0
+	# a long press during sunrise restarts it from off
+	((NL!=2)) && RE=0
 	# relit at a changed level: its time keeps running (stay, fades)
 	((NL!=LS)) && LT=$MS
 	LS=$NL NL=-1
 	case $LS in
 	0) pwm $LP 200 0 ;;
 	1) pwm $LP 200 $LOW ;;
-	2) pwm fade -q $LP $FADE $HIGH ;;
+	2) ((RE)) && { pwm $LP 200 0; LT=$MS; RE=0; }
+	   pwm fade -q $LP $FADE $HIGH ;;
 	3) pwm $LP 200 $HIGH ;;
 	4) ((ACK)) && { pwm $LP 200 0; sleep 0.05; pwm $LP 200 $HIGH; LT=$MS; ACK=0; }
 	   pwm fade -q $LP $FADE 0 ;;
@@ -68,7 +71,8 @@ btn() {
 	LE=$MS DIRTY=1
 	case $SCR:$1:$2 in
 	0:1:short) ((LS==0)) && NL=1 || { ((LS==1)) && NL=0 || { ((LS<4)) && NL:=LS+1 || NL=0; }; } ;;
-	0:1:long) ((LS<2)) && NL=2 || { ((LS<4)) && NL:=LS+1 || NL=0; } ;;
+	# long: test sunrise, restart it from off, or turn a lit lamp off
+	0:1:long) ((LS==2)) && { NL=2; RE=1; } || { ((LS<2)) && NL=2 || NL=0; } ;;
 	# the alarm menu shows the alarm as saved now, telnet's change included
 	0:2:short) SCR=1 DIG=1; kv get alarm alarm AL ;;
 	0:2:long) SCR=2 ;;

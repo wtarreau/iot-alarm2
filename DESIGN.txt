@@ -64,6 +64,7 @@ esh/  option B, the one in use:
 - Hence the loop design: handlers never call lset/load/draw. They set
   flags; the loop at the program's end acts at its own level:
     NL   lamp state to apply (-1 none) -> lset
+    RE   restart sunrise from off -> lset
     LD   full settings reload (at each new local minute, even when the
          loop missed its second 0; when the program starts; back
          to the clock from a menu) -> load
@@ -92,11 +93,13 @@ esh/  option B, the one in use:
 Screens SCR: 0 clock, 1 alarm set, 2 tz, 3 telnet password.
 Buttons (esh `button wait 12,13 100`, events short|long|repeat):
   clock:  b1 short: off->low, low->off, 2->3->4->off (next stage);
-          b1 long: off/low -> sunrise, else next stage; repeat ignored
-          (Lua stepped on repeat; deliberate change). A short or long
-          press from 3 to 4 first sends a 50 ms off pulse, restores high,
-          then starts the fade with `fade`; automatic 3->4 after stay does
-          not pulse. A press while 4 still goes to 0 at once.
+          b1 long (esh only): off/low -> sunrise; during sunrise restart
+          from off; lit/fading -> off at once. The C fallback keeps the
+          former long-press state advancement; repeat is ignored (Lua
+          stepped on repeat; deliberate change). A short press from 3 to 4
+          first sends a 50 ms off pulse, restores high, then starts the
+          fade with `fade`; automatic 3->4 after stay does not pulse. A
+          press while 4 still goes to 0 at once.
           b2 short -> alarm menu (reads kv alarm first); b2 long -> tz.
   alarm:  b1 changes digit DIG (1 tens of h, 2 ones of h, 4 tens of m,
           5 ones of m); b2 short next digit 1->5->4->2->1; b2 long saves

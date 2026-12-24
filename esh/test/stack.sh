@@ -34,6 +34,8 @@ P='((1)) \&\& btn'
 measure ":" "the clock alone"
 measure "$P 1 short; $P 1 long" "button 1 on the clock (lamp)"
 measure "LS=3; $P 1 short" "button 1 full -> fade acknowledgement"
+measure "LS=2; $P 1 long" "button 1 long during fade-in"
+measure "LS=3; $P 1 long" "button 1 long while lit"
 measure "$P 2 short; $P 1 short; $P 2 short" "alarm screen, set a digit"
 measure "$P 2 long; $P 1 short; $P 2 long" "time zone screen, change, save"
 measure "$P 2 long; $P 2 short; $P 2 short" "password screen and back"

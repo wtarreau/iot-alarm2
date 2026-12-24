@@ -370,3 +370,9 @@ during an existing fade still turns the lamp off at once. Implemented
 in esh/alarm and c/main/alarm.c; the C loop services the pulse every
 10 ms. Unix behavior and stack tests pass, C host tests pass (59 checks);
 not run on hardware.
+
+2026-12-24: shell button 1 long press is now a manual fade test: off/low
+starts the alarm-style sunrise, another long press during sunrise restarts
+it from off, and a long press while lit or fading turns the lamp off at
+once. Short press behavior is unchanged; the C fallback keeps its previous
+long-press mapping. Unix behavior and stack tests pass; not run on hardware.

@@ -239,6 +239,20 @@ check "SCR==0 && LS==2 && NC==3" "repeats ignored where they do nothing: $NC red
 # button 1 repeats in the time zone menu: long +1, two repeats +2
 Q="$(at 06:52:10.3):13:long $(at 06:52:10.5):12:long $(at 06:52:10.7):12:repeat $(at 06:52:10.9):12:repeat"; END=$(at 06:52:11); main
 check "SCR==2 && TZH==4" "button 1 repeats in a menu (UTC+$TZH)"
+# long button 1 is a manual fade test: leave the menu, restart a
+# running sunrise from off, then turn the full light off at once
+Q="$(at 06:52:11.2):13:long"; END=$(at 06:52:11.4); main
+check "SCR==0" "back to the clock for the long-press fade test"
+PWMLOG=; POFF=-1 PRESTORE=-1; Q="$(at 06:52:11.5):12:long"; END=$(at 06:52:11.7); main
+case "$PWMLOG" in
+  *"14 200 0 "*"fade -q 14 $FADE $HIGH"*) ok=1 ;;
+  *) ok=0 ;;
+esac
+check "ok && LS==2 && RE==0 && P0==0 && PMS==$FADE" "long press during fade-in restarts from off ($PWMLOG)"
+END=$(at 06:52:22); main
+check "LS==3 && D==$((HIGH*100))" "manual fade-in reaches full brightness"
+Q="$(at 06:52:22.2):12:long"; END=$(at 06:52:22.4); main
+check "LS==0 && D==0 && PMS==0" "long press while lit: instant off"
 disp output close
 echo "$FAILS failure(s)"
 EOF
