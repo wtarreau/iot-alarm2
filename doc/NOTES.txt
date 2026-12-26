@@ -11,7 +11,7 @@ short press goes back to the clock.
 Two options were prototyped here, both behave the same:
 
   A. c/   the alarm in C on espux, esh embedded as a component (like
-          esh's examples/thermostat): esh gives the console,
+          ../../esh/examples/thermostat): esh gives the console,
           telnet, password, wifi/gpio/i2c/free... commands; the app adds
           "alarm", "light" and "tz".
   B. esh/  the alarm as an esh script (esh/alarm, started by esh/autorun)
@@ -20,7 +20,7 @@ Two options were prototyped here, both behave the same:
 1. What iot-alarm (Lua) does
 ----------------------------
 
-Hardware (iot-alarm/conf/board.lua): lamp PWM on GPIO14 at 200 Hz, duty
+Hardware (../../iot-alarm/conf/board.lua): lamp PWM on GPIO14 at 200 Hz, duty
 = level^2/1023 (level 0..1023), buttons on GPIO12 and 13 to ground
 (pull-ups), SSD1306 128x32 at 0x3c on SDA=GPIO4 SCL=GPIO5, LED on GPIO2.
 
@@ -56,7 +56,7 @@ chipid .. flashid .. flashsize (digits only).
 
 Flash (ESP8266_RTOS_SDK 3.4, 1 MB, DOUT, -Os):
 
-  stock esh firmware (no OLED)          565 kB   (esh port/esp8266)
+  stock esh firmware (no OLED)          565 kB   (../../esh/port/esp8266)
   stock esh firmware with OLED+disp     574 kB   (reported figure)
   A: C alarm + esh embedded             551 kB   (c/, sdkconfig.defaults)
   A trimmed (no WPA3, no loopback,      545 kB   (c/sdkconfig.ota)
@@ -357,7 +357,7 @@ the board.
 2026-12-19: Repeats: only button 1's, in the menus
 (R1/R2 in esh/alarm). The display was slower than the Lua's and
 flashed blank at each redraw: esh's "disp" sent after each command,
-"disp clear" first; the Lua (iot-core/svc/oled.lua) drew in u8g2's
+"disp clear" first; the Lua (../../iot-core/svc/oled.lua) drew in u8g2's
 buffer and sent once. esh 86d6fb4 adds "disp hold" / "disp show",
 which esh/alarm's draw() now uses: one 128x32 transfer per redraw
 (checked with a fake display logging what is sent; not yet on the

@@ -218,7 +218,7 @@ Each shell has its own $TZ: telnet shells start with esh's build TZ
 (empty = UTC), so `date` there is UTC unless "kv get alarm tz TZ".
 
 == Board (ESP8285, 1 MB) ==
-Wiring (= ../iot-alarm conf/board.lua): SDA 4, SCL 5 (SSD1306 128x32
+Wiring (= ../../iot-alarm/conf/board.lua): SDA 4, SCL 5 (SSD1306 128x32
 0x3c), button1 12, button2 13 (to GND, pull-up), lamp PWM 14 at 200 Hz
 high=lit, LED 2 unused. Stock esh firmware: espux board > SSD1306 on
 (default now on 8266, esh c4f0dab), esh "Push buttons" = "12,13" for

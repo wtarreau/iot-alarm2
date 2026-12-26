@@ -4,8 +4,8 @@ iot-alarm2 - iot-alarm (../iot-alarm, Lua/NodeMCU) on espux + esh
 A sunrise alarm clock for an ESP8285: lamp on PWM, two buttons, SSD1306
 128x32 OLED with 7-segment digits, SNTP time, telnet/serial shell.
 
-  NOTES.txt   findings, measurements, comparison, recommendation
-              (shared between agents: read this first)
+  doc/NOTES.txt   findings, measurements, comparison, recommendation
+                  (shared between agents: read this first)
   c/          option A: the alarm in C on espux, esh embedded
   esh/         option B: the alarm as an esh script
 
