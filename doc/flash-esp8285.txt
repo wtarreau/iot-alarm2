@@ -1,0 +1,27 @@
+# keep a backup copy of previous esp8285:
+pc$ esptool.py --port /dev/ttyUSB0 --baud 115200 read_flash -fs 1MB  0x000000 0x100000 alarm-lua-backup.bin
+
+# flash everything (boot loader + settings + OS):
+pc$ esptool.py --port /dev/ttyUSB0 --baud 115200 write_flash -ff 40m -fs 1MB -fm dout 0x000000 esh-1mb-full.bin
+
+# or only flash the new OS and keep settings and application code:
+pc$ esptool.py --port /dev/ttyUSB0 --baud 115200 write_flash -ff 40m -fs 1MB -fm dout 0x10000 esh.bin
+
+# Usually the first boot after a full image flashing only works at 74880 bauds
+# and wifi just doesn't work:
+pc$ bt -b 74880
+
+# What seems to work for now is to disable wifi and reboot:
+$ wifi off
+$ reboot
+
+# Then disconnect and reconnect at 115200 bauds:
+pc$ bt
+
+# Then network works:
+wifi scan
+wifi connect <essid> <password>
+http recv http://<server>/path/to/alarm
+http recv http://<server>/path/to/autorun
+
+# So better always power-cycle the board after flashing the full image.

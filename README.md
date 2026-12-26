@@ -15,7 +15,7 @@ hardware change.
   doc/DESIGN.txt  initial design rules
   doc/NOTES.txt   findings, measurements, comparison, recommendation
                   (read this first)
-  doc/            schematics, digits design
+  doc/            schematics, digits design, flashing instructions
   c/              the alarm in native C, with esh embedded
   esh/            the alarm as an esh script
 ```
