@@ -1,17 +1,28 @@
-iot-alarm2 - iot-alarm (../iot-alarm, Lua/NodeMCU) on espux + esh
-=================================================================
+# iot-alarm2 - port of iot-alarm to esh + espux
 
-A sunrise alarm clock for an ESP8285: lamp on PWM, two buttons, SSD1306
-128x32 OLED with 7-segment digits, SNTP time, telnet/serial shell.
+A sunrise alarm clock for an ESP8285: lamp on PWM, two buttons, SSD1306 128x32
+OLED with 7-segment digits, SNTP time, telnet/serial shell. Implemented both in
+native C and in shell, though only the shell version is used, since much more
+convenient and supporting OTA updates.
 
+The original version ([../iot-alarm](https://github.com/wtarreau/iot-alarm/))
+written in Lua with NodeMCU was converted to shell on esh + espux without any
+hardware change.
+
+![Installed project](assets/installed.jpg)
+
+```text
+  doc/DESIGN.txt  initial design rules
   doc/NOTES.txt   findings, measurements, comparison, recommendation
-                  (shared between agents: read this first)
-  c/          option A: the alarm in C on espux, esh embedded
-  esh/         option B: the alarm as an esh script
+                  (read this first)
+  c/              the alarm in native C, with esh embedded
+  esh/            the alarm as an esh script
+```
 
 Wiring (the same as ../iot-alarm's conf/board.lua; ESP8285 GPIO numbers,
 Wemos D1 mini labels for reference):
 
+```text
   GPIO4  (D2)  OLED SDA     SSD1306 128x32, I2C address 0x3c
   GPIO5  (D1)  OLED SCL
   GPIO12 (D6)  button 1     to GND, internal pull-up: light, +1 in menus
@@ -22,12 +33,18 @@ Wemos D1 mini labels for reference):
                             (the clock does not use it): with a plain
                             wire the ESP8285 woke up but hung in its ROM
                             ("ets_main.c" at 74880 baud)
+```
+
+![Installed project](assets/flashing.jpg)
+![Installed project](assets/esp8285.jpg)
 
 Holding button 1 at power-up skips B's autorun (iot-core's recovery()).
 GPIO14 floats from reset until the firmware drives it low: the lamp's
 driver needs a pull-down if a flash of light at boot matters.
 
 Where each option takes them:
+
+```text
   A  menuconfig, menu "iot-alarm" (c/main/Kconfig.projbuild): these are
      the defaults.
   B  the stock esh firmware's menuconfig: "espux board" > SSD1306 OLED on
@@ -37,16 +54,18 @@ Where each option takes them:
      but set esh's "Push buttons followed from startup" to "12,13" too
      (empty by default): only then does holding button 1 at power-up
      skip autorun.
+```
 
 Settings, in esh's "kv" store, namespace "alarm", the same for both
 options (A's tz defaults to its menuconfig's instead of esh's). All are
 written with their default at boot when missing, so that
 "kv list alarm" shows them all. They can be changed from telnet with
-"kv set alarm <key> <value>": on its clock screen, the clock reads tz
+`"kv set alarm <key> <value>"`: on its clock screen, the clock reads tz
 again every second, the others when the second turns to 0, just before
 it checks the alarm, so a change counts from the next minute. The alarm
 menu reads alarm when it opens, so it shows a change made just before:
 
+```text
   alarm  -600   the alarm, in minutes after midnight in local time
                 (7:30 = 450); negative = off, as the alarm menu stores
                 it, keeping the ones of the hour: -h*60+m for h from 1
@@ -63,6 +82,7 @@ menu reads alarm when it opens, so it shows a change made just before:
                 in ms (30 min), before fading out
   contrast 50   the OLED's contrast, 0 to 100 (0 may leave it dark):
                 applied at the next minute, as the others
+```
 
 On the clock, a button 1 short press from full brightness starts an
 acknowledged fade-out: 50 ms off, restore full, then fade with `fade`.
@@ -75,6 +95,7 @@ long-press mapping.
 About tz: it is the POSIX TZ format, the one Linux reads in $TZ. Central
 Europe, for example:
 
+```text
   CET-1CEST,M3.5.0,M10.5.0/3
   |  | |    |       |      +- /3: at 03:00 local time (default 02:00)
   |  | |    |       +-------- summer time ends: October, last Sunday
@@ -82,13 +103,18 @@ Europe, for example:
   |  | +--------------------- summer zone's name, 1 hour ahead by default
   |  +----------------------- offset: -1 means UTC+1 (the sign is inverted)
   +-------------------------- winter zone's name
+```
 
 Mm.w.d is a day by rule: month m (1-12), week w (1-5, 5 = the last one
 in the month), weekday d (0 = Sunday to 6). Other examples:
+
+```text
   EST5EDT,M3.2.0,M11.1.0   US east coast (second Sunday of March to the
                            first Sunday of November)
   UTC0                     UTC, no summer time
   UTC-2                    UTC+2 all year (what the time zone menu writes)
+```
+
 With rules, the clock changes to and from summer time by itself; with a
 plain offset it has to be changed twice a year.
 
@@ -100,28 +126,41 @@ Updating the clock from telnet (B): fetch the new script, then hang up
 the console's shell, the clock's, always process 1 as init on Unix: the
 console makes a new shell, which runs autorun again, all the old clock
 held freed:
+
+```sh
   http recv http://192.168.1.10:8000/alarm alarm
   kill -HUP 1
+```
+
 "exec alarm &" would run it in the background instead, but its task's
 stack takes 10 kB more, which the ESP8285 cannot spare with a telnet
 session open.
 
 Testing the buttons on the board: upload esh/debug, then in a shell
+
+```text
   . debug
   held      how long each press lasts, short (< 1 s) or long; works
             while the clock runs. ^C ends.
   events    what the clock receives (short, long, repeat); stop the
             clock first (^C on the console, "kill -HUP" of the console's
             shell restarts it).
+```
 
 Option A also has "light [off|low|sunrise|high|fade]" to drive the lamp
 from a shell; the settings above replaced its former "alarm" and "tz"
 commands.
 
 Tests (no hardware needed):
+
+```sh
   make -C c/test                          # A: logic + screens as PNG
   sh esh/test/build-esh.sh esh/test/esh8266 # B: esh for Unix, 8266 limits
   ESH=$PWD/esh/test/esh8266 sh esh/test/run.sh
+```
 
 Option A's firmware (ESP8266_RTOS_SDK 3.4, SDKCONFIG must be absolute):
+
+```sh
   cd c && idf.py -B build -D SDKCONFIG=$PWD/build/sdkconfig build
+```

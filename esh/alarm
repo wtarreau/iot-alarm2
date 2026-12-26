@@ -5,7 +5,7 @@
 # off), tz (POSIX), low (button 1's level), high (the sunrise's top),
 # fade (ms, the sunrise's and the fade out's), stay (ms at the top
 # before fading out); low and high as "pwm"
-# takes them: 50 (%) or 122us. All listed in README. On the clock
+# takes them: 50 (%) or 122us. All listed in README.md. On the clock
 # screen, tz is read again every second (the time depends on it), the
 # others at each new minute (and when the program starts), before the
 # alarm is checked.

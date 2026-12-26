@@ -187,7 +187,7 @@ Long-run review (2026-12-19), what was checked and what to keep:
     3960. Functions stay for good: one only used at
     startup is better inline, or "unset -f" after use (kv_load is).
 
-== kv namespace "alarm" (../README lists them) ==
+== kv namespace "alarm" (../README.md lists them) ==
 All preset at boot when missing: every key in use must show in
 "kv list alarm". Reads: tz every second on clock screen; others at
 second 0 (design choice), alarm also when the alarm menu opens. None
